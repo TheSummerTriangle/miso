@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 — Quiet in the task switcher
+- Present the floating companion as a Qt tool window so she no longer appears in the KDE task manager or Alt+Tab.
+- The system tray icon, always-on-top, dragging, right-click menu, resizing, click-through, hide/restore and all saved state are unchanged.
+
 ## 0.6.0 — Little Treasures
 - Add persistent, versioned possessions stored in the existing QSettings file as `inventory`; birth date, temperament, journal, pet count and discoveries are preserved.
 - Add six original treasures (little blue book, moonstone, stuffed rabbit, teacup, potted plant, cozy pillow) as lightweight Catppuccin-inspired SVG art.

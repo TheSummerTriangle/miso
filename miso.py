@@ -59,7 +59,9 @@ class Controller(QObject):
     @Property(bool,constant=True)
     def trayAvailable(self): return QSystemTrayIcon.isSystemTrayAvailable()
     def flags(self):
-        flags=Qt.WindowType.Window|Qt.WindowType.FramelessWindowHint
+        # A Tool window is a utility window: it stays out of the KDE task
+        # manager and Alt+Tab while remaining a normal, draggable companion.
+        flags=Qt.WindowType.Tool|Qt.WindowType.FramelessWindowHint
         if self._pinned: flags |= Qt.WindowType.WindowStaysOnTopHint
         if self.click: flags |= Qt.WindowType.WindowTransparentForInput
         return flags

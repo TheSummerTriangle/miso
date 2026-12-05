@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Controls as Controls
+import QtCore
+
+Item {
+    id: root
+    Settings {
+        id: life
+        category: "life"
+        property string birth: ""
+        property string temperament: ""
+        property int pets: 0
+        property int activities: 0
+        property string discoveries: ""
+        property string journal: "[]"
+        property string lastRare: ""
+    }
+    Pet { id: miso; anchors.fill: parent; settings: life }
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        onClicked: function(mouse) { actions.popup() }
+    }
+    Rectangle {
+        anchors.top: parent.top; anchors.left: parent.left; anchors.margins: 4
+        width: 30; height: 28; radius: 8
+        color: moveArea.containsMouse ? "#45475a" : "#aa1e1e2e"
+        Text { anchors.centerIn: parent; text: "⠿"; color: "#cdd6f4"; font.pixelSize: 18 }
+        MouseArea { id: moveArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.SizeAllCursor; onPressed: companion.moveWindow() }
+        Controls.ToolTip.visible: moveArea.containsMouse
+        Controls.ToolTip.text: "Drag Miso"
+    }
+    Controls.Menu {
+        id: actions
+        Controls.MenuItem { text: "Journal"; onTriggered: { miso.journalOpen = !miso.journalOpen; if(miso.journalOpen) miso.refreshJournal() } }
+        Controls.MenuItem { text: "Small"; onTriggered: companion.resizePet(220, 160) }
+        Controls.MenuItem { text: "Medium"; onTriggered: companion.resizePet(300, 210) }
+        Controls.MenuItem { text: "Large"; onTriggered: companion.resizePet(420, 290) }
+        Controls.MenuItem { text: "Keep above other windows"; checkable: true; checked: companion.pinned; onTriggered: companion.setPinned(checked) }
+        Controls.MenuItem { text: "Click through (restore from tray)"; enabled: companion.trayAvailable; onTriggered: companion.setClickThrough(true) }
+        Controls.MenuItem { text: "Hide in tray"; enabled: companion.trayAvailable; onTriggered: companion.hidePet() }
+        Controls.MenuItem { text: "Quit Miso"; onTriggered: companion.quitPet() }
+    }
+}

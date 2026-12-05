@@ -1,0 +1,10 @@
+# Miso Companion 0.3.0 (experimental)
+A standalone transparent Qt Quick window using the original Miso 0.2 artwork, activities and journal. GPL-3.0-or-later.
+
+Install on Kubuntu 26.04: `bash install.sh` (optional `--autostart`). Start from the menu or `~/.local/bin/miso`. No Plasma restart. The old widget remains installed; remove it only after checking the standalone app. If one saved widget instance is found, the app attempts to import its history once; future changes are separate. The app does not write Plasma's widget configuration. Keep the old widget if you need its history as a backup.
+
+Drag the small handle, click Miso to pet him, right-click for size, journal, keep-above, hide and exit. Click-through is only offered when a system tray is detected; use the Miso tray icon to restore input. If the tray disappears, quit with `pkill -f '^/usr/bin/python3 .*/miso-companion/miso.py$'` and reopen; click-through resets each launch. On Plasma Wayland the app uses XWayland when available; the desktop session remains Wayland. If it isn't above normal windows, open the KDE window menu with Alt+F3 while Miso is active and select More Actions > Keep Above Others. Fullscreen apps and lock screens may cover it. For a native Wayland test: `QT_QPA_PLATFORM=wayland ~/.local/bin/miso` (placement and pinning controlled by KWin).
+
+Autostart can be disabled by removing `~/.config/autostart/org.thesummertriangle.miso-companion.desktop`. To uninstall, quit Miso, remove that file (if present), `~/.local/share/applications/org.thesummertriangle.miso-companion.desktop`, `~/.local/bin/miso`, and `~/.local/share/miso-companion`. State under `~/.config/TheSummerTriangle/Miso.conf` remains unless manually removed.
+
+Validation: Python compilation, shell syntax and existing activity unit tests. Qt runtime, tray and KWin behavior require on-device testing. No network requests or AI inference.

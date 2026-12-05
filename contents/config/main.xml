@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+ <kcfgfile name=""/>
+ <group name="General">
+  <entry name="birth" type="String"><default></default></entry>
+  <entry name="temperament" type="String"><default></default></entry>
+  <entry name="pets" type="Int"><default>0</default></entry>
+  <entry name="activities" type="Int"><default>0</default></entry>
+  <entry name="discoveries" type="String"><default></default></entry>
+  <entry name="journal" type="String"><default>[]</default></entry>
+  <entry name="lastRare" type="String"><default></default></entry>
+ </group>
+</kcfg>

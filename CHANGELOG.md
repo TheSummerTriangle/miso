@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 — Little Treasures
+- Add persistent, versioned possessions stored in the existing QSettings file as `inventory`; birth date, temperament, journal, pet count and discoveries are preserved.
+- Add six original treasures (little blue book, moonstone, stuffed rabbit, teacup, potted plant, cozy pillow) as lightweight Catppuccin-inspired SVG art.
+- Each treasure is awarded once, only when its story outcome beat is actually reached; interrupted or closed activities award nothing.
+- Acquisitions are recorded as discoveries in Miso's existing journal and persist exactly once.
+- Owned possessions gently influence later activity selection and keep usage counts and favorites.
+- Add a compact, scrollable Treasure panel with discovery dates, favorites and an empty state; open it from the right-click menu.
+- Add deterministic inventory, acquisition, reward and asset tests plus a headless Qt Quick render smoke test.
+- Keep Miso offline and dependency-free; no network requests, LLM or new runtime packages.
+
+Built with the local Vega AI fleet: Treasures.js (Vega), TreasurePanel.qml (Altair), life rewards (Deneb) and original SVG art (Atlas/Strata), integrated and validated by the coordinator.
+
 ## 0.4.0
 - Split Miso Companion from Mocha Stars into a standalone Git project.
 - Multi-stage routines, branching fishing result, simple stepping poses, hopping, stretching and peeking.

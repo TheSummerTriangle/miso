@@ -34,3 +34,44 @@ assert.equal(ctx.story('nap',()=>0)[1].action,'curl');
 assert.equal(ctx.story('tea',()=>0)[2].action,'sit');
 assert.equal(ctx.story('read',()=>0)[1].action,'sit');
 console.log('PASS: rig assets and dedicated poses');
+
+// --- v0.6.0: treasure rewards and ownership influence ---------------------
+const rewardAt = {
+  read: ['book', 1], tea: ['teacup', 2], nap: ['pillow', 1],
+  visitor: ['rabbit', 1], butterfly: ['plant', 1]
+};
+for (const [storyId, [itemId, index]] of Object.entries(rewardAt)) {
+  const beats = ctx.story(storyId, () => 0);
+  assert.equal(beats[index].reward.id, itemId, storyId + ' reward beat');
+  assert.equal(ctx.rewardFor(beats[index], () => 0), itemId, storyId + ' award');
+  assert.equal(ctx.rewardFor(beats[index], () => 0.999), null, storyId + ' no award');
+  assert.equal(ctx.rewardFor(beats[index], null), null, storyId + ' safe random');
+}
+const caughtFish = ctx.story('fish', () => 0);
+assert.match(caughtFish[3].title, /Caught/);
+assert.equal(caughtFish[3].reward.id, 'moonstone');
+assert.equal(ctx.rewardFor(caughtFish[3], () => 0), 'moonstone');
+const escapedFish = ctx.story('fish', () => 0.99);
+assert.match(escapedFish[3].title, /got away/);
+assert.ok(!escapedFish.some(b => b.reward), 'escaped fish grants nothing');
+for (const storyId of ['box', 'wander', 'idle']) {
+  assert.ok(!ctx.story(storyId, () => 0).some(b => b.reward), storyId + ' has no reward');
+}
+assert.equal(ctx.rewardFor({title:'plain'}, () => 0), null);
+
+function sweepReads(owned) {
+  let reads = 0;
+  for (let i = 0; i < 200; i++) {
+    const v = (i + 0.5) / 200;
+    let calls = 0;
+    const rnd = () => { calls += 1; return calls === 1 ? 0.5 : v; };
+    const event = ctx.choose(rnd, 12, 'Neutral', '', 100000000, 'idle', owned);
+    if (event.id === 'read') reads += 1;
+  }
+  return reads;
+}
+assert.ok(sweepReads(['book']) > sweepReads([]), 'owning a book makes reading a little more likely');
+assert.equal(sweepReads([]), sweepReads(undefined), 'omitted owned matches empty owned');
+assert.equal(ctx.choose(() => 0, 12, 'Curious', '', 100000000, 'idle').id, 'visitor',
+  'rare visitor behavior preserved without owned');
+console.log('PASS: treasure rewards, deterministic outcomes and ownership influence');

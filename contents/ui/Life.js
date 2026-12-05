@@ -10,7 +10,7 @@ var events = [
  {id:"butterfly", title:"Watching a butterfly", face:"curious", weight:6, seconds:26},
  {id:"visitor", title:"A tiny friend came to visit", face:"happy", weight:0, seconds:38}
 ];
-function choose(random, hour, temperament, lastRare, now, previous) {
+function choose(random, hour, temperament, lastRare, now, previous, owned) {
     // One rare encounter at most every 24 hours. No offline simulation.
     if ((!lastRare || now - Number(lastRare) >= 86400000) && random() < 0.008)
         return events[8];
@@ -22,6 +22,15 @@ function choose(random, hour, temperament, lastRare, now, previous) {
         if (temperament==="Curious" && ["read","box","butterfly"].indexOf(e.id)>=0) w*=1.7;
         if (temperament==="Cozy" && ["nap","tea"].indexOf(e.id)>=0) w*=1.7;
         if (temperament==="Adventurous" && ["fish","wander"].indexOf(e.id)>=0) w*=1.7;
+        // Possessions gently shape the day. They never add upkeep or penalties.
+        if (owned && Array.isArray(owned)) {
+            if (owned.indexOf("book")>=0 && e.id==="read") w*=1.35;
+            if (owned.indexOf("teacup")>=0 && e.id==="tea") w*=1.35;
+            if (owned.indexOf("pillow")>=0 && e.id==="nap") w*=1.3;
+            if (owned.indexOf("plant")>=0 && e.id==="butterfly") w*=1.35;
+            if (owned.indexOf("moonstone")>=0 && e.id==="wander") w*=1.25;
+            if (owned.indexOf("rabbit")>=0 && e.id==="idle") w*=1.1;
+        }
         weights.push(w); total+=w;
     }
     var r=random()*total;
@@ -36,12 +45,22 @@ function discover(raw,id) {
     var a=raw?raw.split(","):[]; if(a.indexOf(id)<0) a.push(id); return a.join(",");
 }
 
+// A reward may only be claimed when its beat is actually reached. Interrupted
+// stories never advance to the reward beat, so nothing is awarded early.
+function rewardFor(beat, random) {
+    if (!beat || !beat.reward) return null;
+    if (typeof random !== "function") return null;
+    return random() < beat.reward.chance ? beat.reward.id : null;
+}
+
 // Each story is a short sequence of independently timed poses. Randomness is
 // injected so outcomes can be tested without a graphical runtime.
 function story(id, random) {
     var curious="curious", happy="happy", idle="idle";
-    function beat(title, face, prop, seconds, action) {
-        return {title:title, face:face, prop:prop, seconds:seconds, action:action||"rest"};
+    function beat(title, face, prop, seconds, action, reward) {
+        var b = {title:title, face:face, prop:prop, seconds:seconds, action:action||"rest"};
+        if (reward) b.reward = reward;
+        return b;
     }
     switch(id) {
     case "fish":
@@ -49,15 +68,15 @@ function story(id, random) {
         return [beat("Looking for a fishing spot",curious,"",3,"walk"),
             beat("Waiting for a bite",curious,"fish",13,"sit"),
             beat("Something is nibbling!",curious,"fish",3,"hop"),
-            beat(caught?"Caught a little fish!":"It got away!",caught?happy:curious,caught?"fish":"",5,caught?"hop":"rest"),
+            beat(caught?"Caught a little fish!":"It got away!",caught?happy:curious,caught?"fish":"",5,caught?"hop":"rest",caught?{id:"moonstone",chance:0.7}:null),
             beat("Time to head home",idle,"",4,"walk")];
     case "box": return [beat("What is inside?",curious,"box",5),beat("Investigating…",curious,"box",5,"peek"),beat("A fine place to sit",happy,"box",12,"sit"),beat("Leaving the box for later",idle,"",3,"walk")];
-    case "read": return [beat("Found a little book",curious,"read",4),beat("Absorbed in a story",idle,"read",15,"sit"),beat("One more page",happy,"read",5,"peek"),beat("Closing the book",idle,"",3)];
-    case "tea": return [beat("Making tea",curious,"tea",5),beat("A little too hot",curious,"tea",5,"peek"),beat("Perfect temperature",happy,"tea",10,"sit"),beat("All done!",happy,"",3)];
-    case "butterfly": return [beat("Something fluttered past",curious,"butterfly",5),beat("Following a butterfly",curious,"butterfly",9,"walk"),beat("Almost caught it!",happy,"butterfly",3,"hop"),beat("Off it goes",idle,"",5)];
-    case "nap": return [beat("Getting comfortable",idle,"",4,"stretch"),beat("Dreaming", "sleep","",42,"curl"),beat("A big stretch",happy,"",4,"stretch")];
+    case "read": return [beat("Found a little book",curious,"read",4),beat("Absorbed in a story",idle,"read",15,"sit",{id:"book",chance:0.5}),beat("One more page",happy,"read",5,"peek"),beat("Closing the book",idle,"",3)];
+    case "tea": return [beat("Making tea",curious,"tea",5),beat("A little too hot",curious,"tea",5,"peek"),beat("Perfect temperature",happy,"tea",10,"sit",{id:"teacup",chance:0.5}),beat("All done!",happy,"",3)];
+    case "butterfly": return [beat("Something fluttered past",curious,"butterfly",5),beat("Following a butterfly",curious,"butterfly",9,"walk",{id:"plant",chance:0.5}),beat("Almost caught it!",happy,"butterfly",3,"hop"),beat("Off it goes",idle,"",5)];
+    case "nap": return [beat("Getting comfortable",idle,"",4,"stretch"),beat("Dreaming", "sleep","",42,"curl",{id:"pillow",chance:0.4}),beat("A big stretch",happy,"",4,"stretch")];
     case "wander": return [beat("Going for a little walk",idle,"",6,"walk"),beat("Looking around",curious,"",5),beat("Walking back",idle,"",6,"walk")];
-    case "visitor": return [beat("Someone is here!",curious,"visitor",4,"hop"),beat("Spending time together",happy,"visitor",24,"sit"),beat("See you again",happy,"visitor",5,"hop"),beat("A quiet moment",idle,"",4)];
+    case "visitor": return [beat("Someone is here!",curious,"visitor",4,"hop"),beat("Spending time together",happy,"visitor",24,"sit",{id:"rabbit",chance:0.85}),beat("See you again",happy,"visitor",5,"hop"),beat("A quiet moment",idle,"",4)];
     default: return [beat("Watching the world",idle,"",16)];
     }
 }

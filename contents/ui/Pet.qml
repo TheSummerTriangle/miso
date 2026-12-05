@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import "Life.js" as Life
+import "Treasures.js" as Treasures
 
 Item {
     id: pet
@@ -13,6 +14,7 @@ Item {
     property bool ready: false
     property bool completed: false
     property bool journalOpen: false
+    property bool treasurePanelOpen: false
     property bool showingHeart: false
     property bool interacting: false
     property bool showCaption: true
@@ -35,6 +37,35 @@ Item {
         try { entries = JSON.parse(settings.journal); if (!Array.isArray(entries)) entries=[] }
         catch(e) { entries=[] }
     }
+    function ownedTreasures() {
+        return Treasures.owned(settings ? settings.inventory : "")
+    }
+    function recordTreasureUse(activityId) {
+        if (!settings) return
+        let owned = ownedTreasures()
+        for (let i=0;i<Treasures.CATALOG.length;i++) {
+            let entry = Treasures.CATALOG[i]
+            if (entry.event === activityId && owned.indexOf(entry.id) >= 0) {
+                settings.inventory = Treasures.recordUse(settings.inventory, entry.id)
+                break
+            }
+        }
+    }
+    // Award only when the reward beat is actually reached. Closing the app or
+    // opening the journal pauses the story before this point, so nothing is
+    // granted for an activity Miso did not complete.
+    function claimReward(beat, now) {
+        if (!settings || !beat || !beat.reward) return
+        let id = Life.rewardFor(beat, Math.random)
+        if (!id) return
+        let result = Treasures.acquire(settings.inventory, id, now)
+        if (!result.acquired) return
+        settings.inventory = result.serialized
+        let meta = Treasures.item(id)
+        let name = meta ? meta.name : "little treasure"
+        settings.journal = Life.appendJournal(settings.journal, "Found a " + name, now)
+        refreshJournal()
+    }
     function initialize() {
         if (!completed || !settings || ready) return
         if (!settings.birth) settings.birth = String(Date.now())
@@ -46,12 +77,14 @@ Item {
     Component.onCompleted: { completed=true; initialize() }
     onSettingsChanged: initialize()
     function nextActivity() {
-        if (!ready || interacting || showingHeart || journalOpen) { routine.interval=4000; routine.restart(); return }
+        if (!ready || interacting || showingHeart || journalOpen || treasurePanelOpen) { routine.interval=4000; routine.restart(); return }
         let now = Date.now()
-        let choice = Life.choose(Math.random, new Date().getHours(), temperament, settings.lastRare, now, activity)
+        let owned = ownedTreasures()
+        let choice = Life.choose(Math.random, new Date().getHours(), temperament, settings.lastRare, now, activity, owned)
         activity = choice.id
         sequence = Life.story(activity, Math.random)
         beatIndex = -1
+        recordTreasureUse(activity)
         settings.activities = settings.activities + 1
         let old = settings.discoveries
         settings.discoveries = Life.discover(old, activity)
@@ -63,11 +96,12 @@ Item {
         advanceBeat()
     }
     function advanceBeat() {
-        if (journalOpen || showingHeart) { routine.interval=2000; routine.restart(); return }
+        if (journalOpen || treasurePanelOpen || showingHeart) { routine.interval=2000; routine.restart(); return }
         beatIndex++
         if (beatIndex >= sequence.length) { sequence=[]; nextActivity(); return }
         let b=sequence[beatIndex]
         activityTitle=b.title; blinking=false; expression=b.face; propName=b.prop; motion=b.action
+        claimReward(b, Date.now())
         if (walking) {
             let target=positionFraction < 0.5 ? 0.70 : 0.30
             facing=target < positionFraction ? -1 : 1
@@ -90,14 +124,14 @@ Item {
     Timer { id: routine; interval: 5000; repeat: false; running: false; onTriggered: if(pet.visible) pet.tick() }
     onVisibleChanged: { if(ready) { if(visible) routine.restart(); else routine.stop() } }
     Timer { id: heartTimer; interval: 1800; onTriggered: pet.showingHeart=false }
-    Timer { id: blinkTimer; interval: 4300; repeat: true; running: pet.visible && !pet.sleeping && !pet.journalOpen
+    Timer { id: blinkTimer; interval: 4300; repeat: true; running: pet.visible && !pet.sleeping && !pet.journalOpen && !pet.treasurePanelOpen
         onTriggered: if (!pet.walking && !pet.showingHeart && !pet.reducedMotion) { pet.blinking=true; blinkEnd.restart() }
     }
     Timer { id: blinkEnd; interval: 150; onTriggered: pet.blinking=false }
     Item {
         id: stage
         anchors.fill: parent
-        visible: !pet.journalOpen
+        visible: !pet.journalOpen && !pet.treasurePanelOpen
         Item {
             id: body
             width: pet.spriteWidth; height: width*0.9
@@ -146,5 +180,15 @@ Item {
             }
         }
     }
-    Controls.ToolButton { anchors.top:parent.top; anchors.right:parent.right; text:pet.journalOpen ? "×" : "☷"; Accessible.name:pet.journalOpen ? "Close journal" : "Open Miso journal"; onClicked: {pet.journalOpen=!pet.journalOpen; if(pet.journalOpen) pet.refreshJournal()} }
+    TreasurePanel {
+        id: treasurePanel
+        anchors.fill: parent
+        visible: pet.treasurePanelOpen
+        inventory: pet.settings ? pet.settings.inventory : ""
+        onCloseRequested: pet.treasurePanelOpen = false
+        onFavoriteToggled: function(itemId) {
+            if (pet.settings) pet.settings.inventory = Treasures.toggleFavorite(pet.settings.inventory, itemId)
+        }
+    }
+    Controls.ToolButton { visible: !pet.treasurePanelOpen; anchors.top:parent.top; anchors.right:parent.right; text:pet.journalOpen ? "×" : "☷"; Accessible.name:pet.journalOpen ? "Close journal" : "Open Miso journal"; onClicked: {pet.treasurePanelOpen=false; pet.journalOpen=!pet.journalOpen; if(pet.journalOpen) pet.refreshJournal()} }
 }

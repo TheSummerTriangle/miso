@@ -14,6 +14,7 @@ Item {
         property int activities: 0
         property string discoveries: ""
         property string journal: "[]"
+        property string inventory: ""
         property string lastRare: ""
         property bool showCaption: true
         property bool reducedMotion: false
@@ -35,7 +36,8 @@ Item {
     }
     Controls.Menu {
         id: actions
-        Controls.MenuItem { text: "Journal"; onTriggered: { miso.journalOpen = !miso.journalOpen; if(miso.journalOpen) miso.refreshJournal() } }
+        Controls.MenuItem { text: "Journal"; onTriggered: { miso.treasurePanelOpen = false; miso.journalOpen = !miso.journalOpen; if(miso.journalOpen) miso.refreshJournal() } }
+        Controls.MenuItem { text: "Treasures"; onTriggered: { miso.journalOpen = false; miso.treasurePanelOpen = !miso.treasurePanelOpen } }
         Controls.MenuItem { text: "Show activity caption"; checkable: true; checked: life.showCaption; onTriggered: life.showCaption=checked }
         Controls.MenuItem { text: "Reduced motion"; checkable: true; checked: life.reducedMotion; onTriggered: life.reducedMotion=checked }
         Controls.MenuItem { text: "Small"; onTriggered: companion.resizePet(220, 160) }

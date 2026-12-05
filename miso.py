@@ -27,7 +27,7 @@ def import_widget(settings):
             data = sections.get(ids[0]+'][Configuration][General','')
             for line in data.splitlines():
                 k, sep, v = line.partition('=')
-                if sep and k in {'birth','temperament','pets','activities','discoveries','journal','lastRare'}:
+                if sep and k in {'birth','temperament','pets','activities','discoveries','journal','lastRare','inventory'}:
                     if k in {'pets','activities'}:
                         try: v=max(0,int(v))
                         except ValueError: continue

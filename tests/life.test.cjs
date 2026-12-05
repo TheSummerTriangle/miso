@@ -14,7 +14,7 @@ for (const event of ctx.events) {
       assert.ok(beat.seconds>0 && beat.seconds<120);
       assert.ok(image(beat.face));
       assert.ok(!beat.prop || image('prop-'+beat.prop));
-      assert.ok(['walk','hop','peek','stretch','rest'].includes(beat.action));
+      assert.ok(['walk','hop','peek','stretch','rest','sit','curl'].includes(beat.action));
     }
   }
 }
@@ -27,3 +27,10 @@ assert.equal(ctx.discover('idle,fish','fish'),'idle,fish');
 let j='[]';for(let i=0;i<30;i++)j=ctx.appendJournal(j,'event',i);
 assert.equal(JSON.parse(j).length,20);
 console.log('PASS: all story branches, assets, fishing outcomes, rare cooldown, journal and discoveries');
+
+for (const name of ['idle','blink','curious','happy','sleep','left','right']) assert.ok(image('rig/head-'+name));
+for (const name of ['shadow','tail','torso','paw-left','paw-right','scarf','scarf-tip']) assert.ok(image('rig/'+name));
+assert.equal(ctx.story('nap',()=>0)[1].action,'curl');
+assert.equal(ctx.story('tea',()=>0)[2].action,'sit');
+assert.equal(ctx.story('read',()=>0)[1].action,'sit');
+console.log('PASS: rig assets and dedicated poses');

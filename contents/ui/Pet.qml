@@ -20,9 +20,11 @@ Item {
     property int beatIndex: -1
     property string propName: ""
     property string motion: "rest"
-    property bool step: false
+    property bool blinking: false
+    property int facing: 1
+    property bool reducedMotion: settings ? settings.reducedMotion : false
     readonly property bool walking: motion === "walk"
-    readonly property string faceSource: walking && !showingHeart && (expression === "left" || expression === "right") ? expression + (step ? "-step1" : "-step2") : (showingHeart ? "happy" : expression)
+    readonly property string faceSource: showingHeart ? "happy" : blinking && !sleeping ? "blink" : expression
     readonly property real spriteWidth: Math.min(260, width * 0.64, height * 0.70)
     readonly property bool sleeping: expression === "sleep"
     readonly property bool hasProp: propName !== ""
@@ -65,12 +67,13 @@ Item {
         beatIndex++
         if (beatIndex >= sequence.length) { sequence=[]; nextActivity(); return }
         let b=sequence[beatIndex]
-        activityTitle=b.title; expression=b.face; propName=b.prop; motion=b.action
+        activityTitle=b.title; blinking=false; expression=b.face; propName=b.prop; motion=b.action
         if (walking) {
             let target=positionFraction < 0.5 ? 0.70 : 0.30
-            expression=target < positionFraction ? "left" : "right"
+            facing=target < positionFraction ? -1 : 1
+            expression=facing < 0 ? "left" : "right"
             positionFraction=target
-        } else if (hasProp && activity !== "butterfly") positionFraction=0.43
+        } // Keep the current location between seated scenes.
         routine.interval=b.seconds*1000
         routine.restart()
     }
@@ -80,18 +83,17 @@ Item {
     function petMiso() {
         if (!ready) return
         settings.pets = settings.pets + 1
-        if (sleeping) { sequence=[]; motion="rest"; propName=""; activity="idle"; expression="idle"; activityTitle="Just woke up"; routine.interval=12000; routine.restart() }
+        if (sleeping) { blinking=false; sequence=[]; motion="rest"; propName=""; activity="idle"; expression="idle"; activityTitle="Just woke up"; routine.interval=12000; routine.restart() }
         showingHeart=true
         heartTimer.restart()
     }
     Timer { id: routine; interval: 5000; repeat: false; running: false; onTriggered: if(pet.visible) pet.tick() }
     onVisibleChanged: { if(ready) { if(visible) routine.restart(); else routine.stop() } }
     Timer { id: heartTimer; interval: 1800; onTriggered: pet.showingHeart=false }
-    Timer { interval: 180; repeat: true; running: pet.visible && !pet.journalOpen && pet.walking && !pet.showingHeart; onTriggered: pet.step=!pet.step }
     Timer { id: blinkTimer; interval: 4300; repeat: true; running: pet.visible && !pet.sleeping && !pet.journalOpen
-        onTriggered: if (pet.expression === "idle" && !pet.showingHeart) { pet.expression="blink"; blinkEnd.restart() }
+        onTriggered: if (!pet.walking && !pet.showingHeart && !pet.reducedMotion) { pet.blinking=true; blinkEnd.restart() }
     }
-    Timer { id: blinkEnd; interval: 150; onTriggered: if(pet.expression === "blink") pet.expression="idle" }
+    Timer { id: blinkEnd; interval: 150; onTriggered: pet.blinking=false }
     Item {
         id: stage
         anchors.fill: parent
@@ -101,12 +103,17 @@ Item {
             width: pet.spriteWidth; height: width*0.9
             x: Math.max(0,Math.min(pet.width-width,pet.positionFraction*pet.width-width/2))
             y: stage.height-height-(pet.showCaption ? 25 : 5)
-            Behavior on x { NumberAnimation { duration: pet.walking ? 2600 : 700; easing.type: Easing.InOutQuad } }
-            Image { anchors.fill: parent; source: "../images/"+pet.faceSource+".svg"; fillMode: Image.PreserveAspectFit; transform: [Translate {id:bob; y:0}, Scale {origin.x:body.width/2; origin.y:body.height*0.85; xScale:pet.motion === "stretch" ? 1.12 : 1; yScale:pet.motion === "stretch" ? 0.89 : 1; Behavior on xScale { NumberAnimation {duration:450} } Behavior on yScale { NumberAnimation {duration:450} }}, Rotation {origin.x:body.width/2; origin.y:body.height*0.85; angle:pet.motion === "peek" ? 7 : 0; Behavior on angle { NumberAnimation {duration:400} }}] }
-            SequentialAnimation { running: stage.visible && pet.visible && !pet.sleeping; loops: Animation.Infinite
-                NumberAnimation { target:bob; property:"y"; to:pet.motion === "hop" ? -10 : -2; duration:pet.motion === "hop" ? 320 : 1100; easing.type:Easing.InOutSine }
-                NumberAnimation { target:bob; property:"y"; to:0; duration:pet.motion === "hop" ? 320 : 1100; easing.type:Easing.InOutSine }
-                onStopped: bob.y=0
+            Behavior on x {
+                enabled: !pet.reducedMotion
+                NumberAnimation { id: travel; duration: pet.walking ? 2600 : 350; easing.type: Easing.InOutSine }
+            }
+            MisoRig {
+                anchors.fill:parent
+                face:pet.faceSource
+                pose:pet.showingHeart ? "rest" : pet.motion
+                direction:pet.facing
+                moving:pet.walking && travel.running && !pet.showingHeart
+                animated:pet.visible && stage.visible && !pet.reducedMotion
             }
             MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: pet.interacting=true; onExited: pet.interacting=false; onClicked: pet.petMiso() }
             Text { anchors.top: parent.top; anchors.right: parent.right; text: pet.showingHeart ? "♡" : (pet.sleeping ? "z z" : ""); color:"#f5c2e7"; font.pixelSize:Math.max(12,body.width*0.16) }
@@ -119,7 +126,7 @@ Item {
             x: Math.min(stage.width-width,body.x+(pet.activity==="read" || pet.activity==="box" ? body.width*0.24 : body.width*0.72))
             y: pet.activity==="butterfly" ? Math.max(0,body.y-8) : body.y+body.height-height+2
             transform: Translate { id: propBob; y:0 }
-            SequentialAnimation { running: pet.visible && stage.visible && pet.propName==="butterfly"; loops: Animation.Infinite
+            SequentialAnimation { running: pet.visible && stage.visible && !pet.reducedMotion && pet.propName==="butterfly"; loops: Animation.Infinite
                 NumberAnimation { target:propBob; property:"y"; to:-9; duration:1200; easing.type:Easing.InOutSine }
                 NumberAnimation { target:propBob; property:"y"; to:0; duration:1200; easing.type:Easing.InOutSine }
                 onStopped: propBob.y=0

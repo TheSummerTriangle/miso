@@ -99,7 +99,7 @@ def main():
     app.setQuitOnLastWindowClosed(not QSystemTrayIcon.isSystemTrayAvailable())
     runtime=Path(os.environ.get('XDG_RUNTIME_DIR',str(Path.home()/'.cache'))); runtime.mkdir(parents=True,exist_ok=True)
     lock=QLockFile(str(runtime/'miso-companion.lock'))
-    if not lock.tryLock(0): print('Miso is already running. Use the tray icon to show him.'); return 0
+    if not lock.tryLock(0): print('Miso is already running. Use the tray icon to show her.'); return 0
     settings=QSettings(); import_widget(settings)
     QQuickWindow.setDefaultAlphaBuffer(True)
     view=QQuickView(); view.setTitle('Miso Companion'); view.setColor(QColor('transparent')); view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)

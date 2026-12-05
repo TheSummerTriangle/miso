@@ -47,17 +47,17 @@ function story(id, random) {
     case "fish":
         var caught=random()<0.55;
         return [beat("Looking for a fishing spot",curious,"",3,"walk"),
-            beat("Waiting for a bite",curious,"fish",13),
+            beat("Waiting for a bite",curious,"fish",13,"sit"),
             beat("Something is nibbling!",curious,"fish",3,"hop"),
             beat(caught?"Caught a little fish!":"It got away!",caught?happy:curious,caught?"fish":"",5,caught?"hop":"rest"),
             beat("Time to head home",idle,"",4,"walk")];
-    case "box": return [beat("What is inside?",curious,"box",5),beat("Investigating…",curious,"box",5,"peek"),beat("A fine place to sit",happy,"box",12,"rest"),beat("Leaving the box for later",idle,"",3,"walk")];
-    case "read": return [beat("Found a little book",curious,"read",4),beat("Absorbed in a story",idle,"read",15),beat("One more page",happy,"read",5,"peek"),beat("Closing the book",idle,"",3)];
-    case "tea": return [beat("Making tea",curious,"tea",5),beat("A little too hot",curious,"tea",5,"peek"),beat("Perfect temperature",happy,"tea",10),beat("All done!",happy,"",3)];
+    case "box": return [beat("What is inside?",curious,"box",5),beat("Investigating…",curious,"box",5,"peek"),beat("A fine place to sit",happy,"box",12,"sit"),beat("Leaving the box for later",idle,"",3,"walk")];
+    case "read": return [beat("Found a little book",curious,"read",4),beat("Absorbed in a story",idle,"read",15,"sit"),beat("One more page",happy,"read",5,"peek"),beat("Closing the book",idle,"",3)];
+    case "tea": return [beat("Making tea",curious,"tea",5),beat("A little too hot",curious,"tea",5,"peek"),beat("Perfect temperature",happy,"tea",10,"sit"),beat("All done!",happy,"",3)];
     case "butterfly": return [beat("Something fluttered past",curious,"butterfly",5),beat("Following a butterfly",curious,"butterfly",9,"walk"),beat("Almost caught it!",happy,"butterfly",3,"hop"),beat("Off it goes",idle,"",5)];
-    case "nap": return [beat("Getting comfortable",idle,"",4,"stretch"),beat("Dreaming", "sleep","",42),beat("A big stretch",happy,"",4,"stretch")];
+    case "nap": return [beat("Getting comfortable",idle,"",4,"stretch"),beat("Dreaming", "sleep","",42,"curl"),beat("A big stretch",happy,"",4,"stretch")];
     case "wander": return [beat("Going for a little walk",idle,"",6,"walk"),beat("Looking around",curious,"",5),beat("Walking back",idle,"",6,"walk")];
-    case "visitor": return [beat("Someone is here!",curious,"visitor",4,"hop"),beat("Spending time together",happy,"visitor",24),beat("See you again",happy,"visitor",5,"hop"),beat("A quiet moment",idle,"",4)];
+    case "visitor": return [beat("Someone is here!",curious,"visitor",4,"hop"),beat("Spending time together",happy,"visitor",24,"sit"),beat("See you again",happy,"visitor",5,"hop"),beat("A quiet moment",idle,"",4)];
     default: return [beat("Watching the world",idle,"",16)];
     }
 }

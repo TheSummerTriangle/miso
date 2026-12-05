@@ -16,6 +16,7 @@ Item {
         property string journal: "[]"
         property string lastRare: ""
         property bool showCaption: true
+        property bool reducedMotion: false
     }
     Pet { id: miso; anchors.fill: parent; settings: life; showCaption: life.showCaption }
     MouseArea {
@@ -36,6 +37,7 @@ Item {
         id: actions
         Controls.MenuItem { text: "Journal"; onTriggered: { miso.journalOpen = !miso.journalOpen; if(miso.journalOpen) miso.refreshJournal() } }
         Controls.MenuItem { text: "Show activity caption"; checkable: true; checked: life.showCaption; onTriggered: life.showCaption=checked }
+        Controls.MenuItem { text: "Reduced motion"; checkable: true; checked: life.reducedMotion; onTriggered: life.reducedMotion=checked }
         Controls.MenuItem { text: "Small"; onTriggered: companion.resizePet(220, 160) }
         Controls.MenuItem { text: "Medium"; onTriggered: companion.resizePet(300, 210) }
         Controls.MenuItem { text: "Large"; onTriggered: companion.resizePet(420, 290) }

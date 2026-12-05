@@ -15,8 +15,9 @@ Item {
         property string discoveries: ""
         property string journal: "[]"
         property string lastRare: ""
+        property bool showCaption: true
     }
-    Pet { id: miso; anchors.fill: parent; settings: life }
+    Pet { id: miso; anchors.fill: parent; settings: life; showCaption: life.showCaption }
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.RightButton
@@ -34,6 +35,7 @@ Item {
     Controls.Menu {
         id: actions
         Controls.MenuItem { text: "Journal"; onTriggered: { miso.journalOpen = !miso.journalOpen; if(miso.journalOpen) miso.refreshJournal() } }
+        Controls.MenuItem { text: "Show activity caption"; checkable: true; checked: life.showCaption; onTriggered: life.showCaption=checked }
         Controls.MenuItem { text: "Small"; onTriggered: companion.resizePet(220, 160) }
         Controls.MenuItem { text: "Medium"; onTriggered: companion.resizePet(300, 210) }
         Controls.MenuItem { text: "Large"; onTriggered: companion.resizePet(420, 290) }

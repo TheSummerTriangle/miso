@@ -8,7 +8,12 @@ if ! /usr/bin/python3 -c 'from PySide6.QtQuick import QQuickView; from PySide6.Q
 fi
 base="$HOME/.local/share/miso-companion"
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" "$base"
-cp -a contents miso.py LICENSE README.md "$base/"
+if [[ -f "$base/miso.py" ]]; then
+  backup=$(mktemp -d "$HOME/.local/share/miso-companion-backup.XXXXXX")
+  cp -a "$base/." "$backup/"
+  printf 'Previous application backed up to %s\n' "$backup"
+fi
+cp -a contents miso.py LICENSE README.md VERSION "$base/"
 cat > "$HOME/.local/bin/miso" <<'LAUNCH'
 #!/usr/bin/env bash
 exec /usr/bin/python3 "$HOME/.local/share/miso-companion/miso.py" "$@"

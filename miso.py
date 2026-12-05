@@ -96,7 +96,7 @@ class Controller(QObject):
 
 def main():
     app=QApplication(sys.argv); app.setOrganizationName('TheSummerTriangle'); app.setApplicationName('Miso'); app.setDesktopFileName('org.thesummertriangle.miso-companion')
-    app.setQuitOnLastWindowClosed(True)
+    app.setQuitOnLastWindowClosed(not QSystemTrayIcon.isSystemTrayAvailable())
     runtime=Path(os.environ.get('XDG_RUNTIME_DIR',str(Path.home()/'.cache'))); runtime.mkdir(parents=True,exist_ok=True)
     lock=QLockFile(str(runtime/'miso-companion.lock'))
     if not lock.tryLock(0): print('Miso is already running. Use the tray icon to show him.'); return 0

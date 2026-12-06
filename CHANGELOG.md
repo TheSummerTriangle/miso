@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 — A Little Walk
+- Miso now occasionally wanders to a different spot on her monitor: the actual transparent companion window moves, roughly every 75–180 seconds, over a gentle 2–9 second glide using the existing walk animation and facing.
+- Travel is clamped to the current monitor's available desktop geometry, avoiding panels and screen edges; a window left partly outside is nudged back in. Multi-monitor exploration is a later milestone.
+- Roaming pauses while dragging, sleeping, handling props, petting, hovering, walking a story beat, with the journal, treasure panel or right-click menu open, and when reduced motion is enabled.
+- "Desktop roaming" toggle added to both the tray menu and Miso's right-click menu; the preference persists across launches and defaults to on.
+- Manual positioning, always-on-top, click-through, tray-only (tool window) behavior and all saved memories are unchanged.
+- New focused roaming test (`python3 tests/roaming_test.py`): geometry clamping plus an offscreen check that the real window moves, stays in bounds and respects the toggle.
+
 ## 0.6.1 — Quiet in the task switcher
 - Present the floating companion as a Qt tool window so she no longer appears in the KDE task manager or Alt+Tab.
 - The system tray icon, always-on-top, dragging, right-click menu, resizing, click-through, hide/restore and all saved state are unchanged.

@@ -24,8 +24,10 @@ Item {
     property string motion: "rest"
     property bool blinking: false
     property int facing: 1
+    property bool roamingActive: false
     property bool reducedMotion: settings ? settings.reducedMotion : false
     readonly property bool walking: motion === "walk"
+    readonly property bool roamBlocked: sleeping || hasProp || journalOpen || treasurePanelOpen || showingHeart || interacting || walking || roamingActive || reducedMotion
     readonly property string faceSource: showingHeart ? "happy" : blinking && !sleeping ? "blink" : expression
     readonly property real spriteWidth: Math.min(260, width * 0.64, height * 0.70)
     readonly property bool sleeping: expression === "sleep"
@@ -112,7 +114,23 @@ Item {
         routine.restart()
     }
     function tick() {
+        if (roamingActive) { routine.interval=1500; routine.restart(); return }
         if (sequence.length) advanceBeat(); else nextActivity()
+    }
+    function startRoam(direction) {
+        if (roamBlocked) return
+        roamingActive = true
+        routine.stop()
+        facing = direction
+        expression = direction < 0 ? "left" : "right"
+        motion = "walk"
+        activityTitle = direction < 0 ? "Wandering left" : "Wandering right"
+    }
+    function endRoam() {
+        if (!roamingActive) return
+        roamingActive = false
+        if (motion === "walk") { motion = "rest"; expression = "idle"; activityTitle = "Watching the world" }
+        routine.interval = 6000; routine.restart()
     }
     function petMiso() {
         if (!ready) return
@@ -146,7 +164,7 @@ Item {
                 face:pet.faceSource
                 pose:pet.showingHeart ? "rest" : pet.motion
                 direction:pet.facing
-                moving:pet.walking && travel.running && !pet.showingHeart
+                moving:(pet.walking && travel.running || pet.roamingActive) && !pet.showingHeart
                 animated:pet.visible && stage.visible && !pet.reducedMotion
             }
             MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: pet.interacting=true; onExited: pet.interacting=false; onClicked: pet.petMiso() }

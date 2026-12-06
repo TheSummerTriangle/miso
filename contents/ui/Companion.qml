@@ -20,6 +20,12 @@ Item {
         property bool reducedMotion: false
     }
     Pet { id: miso; anchors.fill: parent; settings: life; showCaption: life.showCaption }
+    readonly property bool roamBlocked: miso.roamBlocked || actions.visible
+    Connections {
+        target: companion
+        function onRoamStart(direction) { miso.startRoam(direction) }
+        function onRoamStopped() { miso.endRoam() }
+    }
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.RightButton
@@ -44,6 +50,7 @@ Item {
         Controls.MenuItem { text: "Medium"; onTriggered: companion.resizePet(300, 210) }
         Controls.MenuItem { text: "Large"; onTriggered: companion.resizePet(420, 290) }
         Controls.MenuItem { text: "Keep above other windows"; checkable: true; checked: companion.pinned; onTriggered: companion.setPinned(checked) }
+        Controls.MenuItem { text: "Desktop roaming"; checkable: true; checked: companion.roaming; onTriggered: companion.setRoaming(checked) }
         Controls.MenuItem { text: "Click through (restore from tray)"; enabled: companion.trayAvailable; onTriggered: companion.setClickThrough(true) }
         Controls.MenuItem { text: "Hide in tray"; enabled: companion.trayAvailable; onTriggered: companion.hidePet() }
         Controls.MenuItem { text: "Quit Miso"; onTriggered: companion.quitPet() }

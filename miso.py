@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-import os, sys, re, configparser
+import os, sys, re, random, configparser
 from pathlib import Path
 # XWayland gives Qt's topmost and position flags normal window-manager semantics.
 if os.environ.get('XDG_SESSION_TYPE') == 'wayland' and os.environ.get('DISPLAY'):
     os.environ.setdefault('QT_QPA_PLATFORM', 'xcb')
 os.environ.setdefault('QT_QUICK_CONTROLS_STYLE', 'Basic')
-from PySide6.QtCore import Qt, QObject, Slot, Property, Signal, QUrl, QSettings, QLockFile, QTimer, QRect
+from PySide6.QtCore import Qt, QObject, Slot, Property, Signal, QUrl, QSettings, QLockFile, QTimer, QRect, QPoint, QVariantAnimation, QEasingCurve
 from PySide6.QtGui import QColor, QIcon
 from PySide6.QtQuick import QQuickView, QQuickWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
@@ -35,17 +35,37 @@ def import_widget(settings):
     except (OSError,UnicodeError): pass
     settings.setValue('migrationChecked',True); settings.sync()
 
+def pick_roam_target(x, y, w, h, avail, rng):
+    # Pure helper: choose a gentle new top-left position for the companion
+    # window inside the current screen's available geometry (panels excluded).
+    minx, maxx = avail.x(), avail.x()+avail.width()-w
+    miny, maxy = avail.y(), avail.y()+avail.height()-h
+    if maxx < minx or maxy < miny: return None
+    ty = max(miny, min(y, maxy))
+    if maxx - minx < 40: return None
+    dirs = [1, -1]; rng.shuffle(dirs)
+    for d in dirs:
+        tx = max(minx, min(maxx, x + d*rng.randint(120, 500)))
+        if abs(tx - x) >= 40: return tx, ty, (1 if tx > x else -1), abs(tx - x)
+    return None
+
 class Controller(QObject):
     changed=Signal()
+    roamStart=Signal(int)
+    roamStopped=Signal()
     def __init__(self, app, view, settings):
         super().__init__(); self.app=app; self.view=view; self.settings=settings
         self._pinned=settings.value('pinned',True,type=bool); self.click=False
+        self._roaming=settings.value('roaming',True,type=bool)
+        self._roamActive=False; self._dragging=False; self._rng=random.Random()
         self.tray=QSystemTrayIcon(QIcon(str(BASE/'contents/images/idle.svg')),self)
         self.tray.setToolTip('Miso — Desktop Companion')
         self.menu=QMenu()
         self.menu.addAction('Show Miso / restore input',self.showPet)
         self.menu.addAction('Hide Miso',self.hidePet)
         self.menu.addAction('Toggle always on top',lambda:self.setPinned(not self._pinned))
+        self.roamAction=self.menu.addAction('Desktop roaming'); self.roamAction.setCheckable(True); self.roamAction.setChecked(self._roaming)
+        self.roamAction.toggled.connect(self.setRoaming)
         self.menu.addSeparator(); self.menu.addAction('Quit Miso',self.quitPet)
         self.tray.setContextMenu(self.menu)
         if self.trayAvailable:
@@ -53,7 +73,51 @@ class Controller(QObject):
             self.tray.show()
         self.save_timer=QTimer(self); self.save_timer.setSingleShot(True); self.save_timer.setInterval(350); self.save_timer.timeout.connect(self.save)
         for signal in (view.xChanged,view.yChanged,view.widthChanged,view.heightChanged): signal.connect(lambda *_: self.save_timer.start())
+        self.drag_timer=QTimer(self); self.drag_timer.setSingleShot(True); self.drag_timer.setInterval(600); self.drag_timer.timeout.connect(lambda: setattr(self,'_dragging',False))
+        view.xChanged.connect(self.noteMove); view.yChanged.connect(self.noteMove)
+        self.roam_anim=QVariantAnimation(self); self.roam_anim.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self.roam_anim.valueChanged.connect(lambda p: self.view.setPosition(p))
+        self.roam_anim.finished.connect(self.roamFinished)
+        self.roam_timer=QTimer(self); self.roam_timer.setSingleShot(True); self.roam_timer.timeout.connect(self.roamTick)
+        self.scheduleRoam()
         app.aboutToQuit.connect(self.save)
+    def noteMove(self):
+        if not self._roamActive: self._dragging=True
+        self.drag_timer.start()
+    @Property(bool,notify=changed)
+    def roaming(self): return self._roaming
+    def scheduleRoam(self):
+        self.roam_timer.stop()
+        if self._roaming: self.roam_timer.start(self._rng.randint(75,180)*1000)
+    def roamTick(self):
+        try:
+            if not self._roaming or self._roamActive or self._dragging or not self.view.isVisible(): return
+            if self.app.platformName() == 'wayland': return  # native Wayland ignores setPosition
+            root=self.view.rootObject()
+            if root is None or root.property('roamBlocked'): return
+            geo=self.view.geometry()
+            screen=self.app.screenAt(QPoint(geo.center())) or self.app.primaryScreen()
+            avail=screen.availableGeometry()
+            target=pick_roam_target(geo.x(),geo.y(),geo.width(),geo.height(),avail,self._rng)
+            if target is None: return
+            tx,ty,d,dist=target
+            self._roamActive=True
+            self.roam_anim.setStartValue(QPoint(geo.x(),geo.y())); self.roam_anim.setEndValue(QPoint(tx,ty))
+            self.roam_anim.setDuration(max(2200,min(9000,int(dist*14))))
+            self.roamStart.emit(d)
+            self.roam_anim.start()
+        finally:
+            self.scheduleRoam()
+    def roamFinished(self):
+        if not self._roamActive: return
+        self._roamActive=False
+        self.roamStopped.emit()
+    @Slot(bool)
+    def setRoaming(self,b):
+        self._roaming=b; self.settings.setValue('roaming',b); self.settings.sync()
+        if self.roamAction.isChecked()!=b: self.roamAction.setChecked(b)
+        if self._roamActive: self.roam_anim.stop()
+        self.scheduleRoam(); self.changed.emit()
     @Property(bool,notify=changed)
     def pinned(self): return self._pinned
     @Property(bool,constant=True)
@@ -72,7 +136,9 @@ class Controller(QObject):
             self.view.show()
             if self.app.platformName()=='xcb': self.view.setGeometry(geometry)
     @Slot()
-    def moveWindow(self): self.view.startSystemMove()
+    def moveWindow(self):
+        if self._roamActive: self.roam_anim.stop()
+        self._dragging=True; self.drag_timer.start(); self.view.startSystemMove()
     @Slot(int,int)
     def resizePet(self,w,h): self.view.resize(w,h)
     @Slot(bool)

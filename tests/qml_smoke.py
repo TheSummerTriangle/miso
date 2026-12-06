@@ -34,6 +34,14 @@ class CompanionStub(QObject):
     def pinned(self):
         return True
 
+    @Property(bool, constant=True)
+    def roaming(self):
+        return True
+
+    @Slot(bool)
+    def setRoaming(self, value):
+        pass
+
     @Slot()
     def moveWindow(self):
         pass

@@ -91,7 +91,8 @@ BODY_SAMPLES = [
     (108, 30, '#45475a', 'right ear outer'),
 ]
 
-# eyes differ per face
+# eyes differ per face (samples encode the default 'cozy' style geometry:
+# ring rx4.6/ry4.9 at (56,64), fuller round pupil centered (56,64.5))
 EYE_SAMPLES = {
     'idle': [(56, 64.5, '#1b1c28', 'left pupil'), (88, 64.5, '#1b1c28', 'right pupil'),
              (54.4, 61.5, '#fff8ef', 'left highlight')],
@@ -138,6 +139,34 @@ VARIANT_SAMPLES = {
     'playful-glL': [(84.4, 64.5, '#1b1c28', 'playful gaze-left pupil')],
     'playful-glR': [(91.6, 64.5, '#1b1c28', 'playful gaze-right pupil')],
 }
+
+
+def styles_ok(fails):
+    """The visual style switch must really retune the eyes. The shipped rig
+    above is built with build_rig.DEFAULT_STYLE; here each style's head-idle
+    is generated and rendered in memory to prove the switch is not a no-op:
+    the v0.9-era, cozy and modern irises are amber at that point, the classic
+    recovery (original single dark almond eye) is fur-ink, and classic draws
+    no lid line or lashes at rest."""
+    import build_rig as br
+    for st, want in (('current', '#fab387'), ('cozy', '#fab387'),
+                     ('modern', '#fab387'), ('classic', '#313244')):
+        br.set_style(st)
+        frags = br.head_layer('idle')
+        if st == 'classic' and any(br.LID in f for f in frags):
+            fails.append(f'style classic: rest face should draw no lid/lash ink')
+        tmp = Path(tempfile.mkstemp(suffix='.svg')[1])
+        tmp.write_text(br.svg_doc(frags), encoding='utf-8')
+        img = render(tmp)
+        tmp.unlink()
+        if img is None:
+            fails.append(f'style {st}: head-idle did not render')
+            continue
+        c = pixel(img, 52.5, 62)
+        if not close(c, want):
+            fails.append(f'style {st}: iris at (52.5,62) is '
+                         f'#{c.red():02x}{c.green():02x}{c.blue():02x}, want {want}')
+    br.set_style(br.DEFAULT_STYLE)
 
 
 def main():
@@ -219,13 +248,16 @@ def main():
                            for px in range(0, base.width(), 7))
                 if same:
                     fails.append(f'rig/head-{name}: identical to its base face')
+    styles_ok(fails)
+    import build_rig as br
     if fails:
         print('ARTWORK CHECK FAILURES:')
         for m in fails:
             print('  -', m)
         return 1
     print(f'PASS: {len(pose_files)} poses + {len(LAYERS) + len(faces)} rig layers render through QtSvg '
-          f'with expected anatomy and clean canvas bounds')
+          f'with expected anatomy and clean canvas bounds (visual style: '
+          f'{br.DEFAULT_STYLE}); all four styles generate')
     return 0
 
 

@@ -13,3 +13,9 @@ previews/animation.html
 # dev-only expression gallery (regenerate with tools/expression_gallery.py)
 previews/expressions/
 previews/expression-gallery.html
+
+# dev-only soft & cozy comparison gallery + candidate art sets
+# (regenerate with tools/soft_cozy_gallery.py; classic/modern are non-default
+#  visual directions kept for the owner to compare, not shipped)
+previews/soft-and-cozy-gallery.html
+previews/candidates/

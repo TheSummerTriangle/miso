@@ -175,6 +175,19 @@ def paw(side):
 def ear(side):
     """One ear. The rig rotates these around their base on the skull line,
     so left and right must stay separate parts; the masters draw both."""
+    if STYLE_NAME == "classic":
+        # The v0.8.1 ears: simple filled triangles with a lighter inner trio.
+        l_out = 'M35 49 Q30 30 37 16 Q42 11 48 19 L64 35 Z'
+        l_in = 'M40 38 L42 22 L54 36 Z'
+        if side == 'left':
+            o, i = l_out, l_in
+        else:
+            o = f'M{_f(mx(35))} 49 Q{_f(mx(30))} 30 {_f(mx(37))} 16 Q{_f(mx(42))} 11 {_f(mx(48))} 19 L{_f(mx(64))} 35 Z'
+            i = f'M{_f(mx(40))} 38 L{_f(mx(42))} 22 L{_f(mx(54))} 36 Z'
+        return [
+            f'<path d="{o}" fill="{FUR}" stroke="{FUR_EDGE}" stroke-width="2.2" stroke-linejoin="round"/>',
+            f'<path d="{i}" fill="{INNEAR}" opacity=".78"/>',
+        ]
     l_out = 'M33.5 52 Q29.5 30 37 16 Q40.5 11.5 45 17 L62.5 38 Q46 36 33.5 52 Z'
     l_in = 'M38.8 47.5 Q35.2 33 39.8 21.5 Q41.8 17.8 45 21.8 L56.5 36.8 Q46 36 38.8 47.5 Z'
     l_deep = 'M39.8 45 Q37.8 37.5 39.6 30.5 L49.5 37.6 Q44 37 39.8 45 Z'
@@ -199,6 +212,15 @@ def ears():
 
 
 def head_shape():
+    if STYLE_NAME == "classic":
+        # The v0.8.1 skull: rounder, no cheek tufts and no crown strokes,
+        # with the small forehead chevron that anchored her expression.
+        outline = ('M30 65 C30 42 47 32 72 32 C98 32 115 43 115 65 '
+                   'C115 86 97 96 72 96 C47 96 30 86 30 65Z')
+        return [
+            f'<path d="{outline}" fill="{FUR}" stroke="{FUR_EDGE}" stroke-width="2.2" stroke-linejoin="round"/>',
+            f'<path d="M66 38 L71 44 L76 38" stroke="{WHISKER}" stroke-width="2" fill="none" stroke-linecap="round"/>',
+        ]
     outline = ('M72 31.5 C52 31.5 38.5 40 33.5 53 C31.5 58.5 30 64.5 29 70 '
                'L26.6 74.6 L30.6 76.2 C31.6 82.6 35 88.6 43 92.6 C51 96.4 62 97 72 97 '
                'C82 97 93 96.4 101 92.6 C109 88.6 112.4 82.6 113.4 76.2 L117.4 74.6 '
@@ -221,20 +243,29 @@ def markings():
 
 
 def blush():
+    brx, bry, bop = style()['blush']
     return [
-        f'<ellipse cx="44" cy="77" rx="6.8" ry="3.4" fill="{BLUSH}" opacity=".5"/>',
-        f'<ellipse cx="100" cy="77" rx="6.8" ry="3.4" fill="{BLUSH}" opacity=".5"/>',
+        f'<ellipse cx="44" cy="77" rx="{brx}" ry="{bry}" fill="{BLUSH}" opacity="{bop}"/>',
+        f'<ellipse cx="100" cy="77" rx="{brx}" ry="{bry}" fill="{BLUSH}" opacity="{bop}"/>',
     ]
 
 
 def whiskers():
+    if not style()['whiskers']:
+        return []  # the v0.8.1 face had no whisker strokes
     return [
         f'<path d="M40.5 70.5 L28 68.5 M40.5 75.5 L28.5 77.5 M103.5 70.5 L116 68.5 M103.5 75.5 L115.5 77.5" '
-        f'stroke="{WHISKER}" stroke-width="1.6" stroke-linecap="round" fill="none" opacity=".55"/>',
+        f'stroke="{WHISKER}" stroke-width="1.6" stroke-linecap="round" fill="none" opacity="{style()["whisker_op"]}"/>',
     ]
 
 
 def nose():
+    if style()['nose'] == 'classic':
+        # The exact v0.8.1 nose: a soft triangle, a touch wider than the
+        # current one and without the gloss tick.
+        return [
+            f'<path d="M68 73 Q72 71 76 73 L72 77Z" fill="{NOSE}"/>',
+        ]
     return [
         f'<path d="M69 72.5 Q72 71.4 75 72.5 Q75.7 74.9 72 77.2 Q68.3 74.9 69 72.5 Z" fill="{NOSE}"/>',
         f'<path d="M70.3 72.7 Q72 72 73.7 72.7" fill="none" stroke="{NOSE_LIGHT}" stroke-width="1" stroke-linecap="round" opacity=".8"/>',
@@ -246,11 +277,87 @@ def nose():
 # intense slit. `lid` lowers the upper eyelid over the iris (0 open, 1 shut),
 # which is how resting, sleepy, annoyed and half-blink faces stay perfectly
 # proportional to the open face — the lid is geometry, not a redraw.
-EYE_FORM = {
-    'open':  dict(rx=5.4, ry=5.7, prx=2.3, pry=2.6, hr=1.6, er=0.75),
-    'wide':  dict(rx=5.6, ry=6.0, prx=2.4, pry=2.8, hr=1.65, er=0.8),
-    'big':   dict(rx=5.9, ry=6.5, prx=1.7, pry=2.2, hr=1.5, er=0.8),
+EYE_FORMS = {
+    # v0.9.x look, kept so the pre-0.9.3 face stays reproducible for the
+    # comparison gallery: big bright amber rings, twin highlights.
+    'current': {
+        'open':  dict(rx=5.4, ry=5.7, prx=2.3, pry=2.6, hr=1.6, er=0.75),
+        'wide':  dict(rx=5.6, ry=6.0, prx=2.4, pry=2.8, hr=1.65, er=0.8),
+        'big':   dict(rx=5.9, ry=6.5, prx=1.7, pry=2.2, hr=1.5, er=0.8),
+    },
+    # v0.8.1 recovery: small dark almond eyes (rx4.3/ry6 single ellipse, one
+    # 1.4px highlight, generous blush), no lid line and no lashes at rest.
+    'classic': {
+        'open':  dict(rx=4.2, ry=5.6, prx=2.0, pry=2.3, hr=1.25, er=0.0),
+        'wide':  dict(rx=4.5, ry=6.0, prx=2.1, pry=2.4, hr=1.3, er=0.0),
+        'big':   dict(rx=4.8, ry=6.4, prx=1.7, pry=2.2, hr=1.2, er=0.0),
+    },
+    # Provisional 0.9.3 default: smaller, rounder openings with an amber ring
+    # narrowed by a fuller round pupil, gently lowered lids, one dominant
+    # highlight and a whisper of a second, softer blush. Resting lid is up
+    # everywhere so the face never stares.
+    'cozy': {
+        'open':  dict(rx=4.6, ry=4.9, prx=2.05, pry=2.15, hr=1.35, er=0.45),
+        'wide':  dict(rx=5.0, ry=5.2, prx=2.1, pry=2.3, hr=1.4, er=0.5),
+        'big':   dict(rx=5.4, ry=5.7, prx=1.75, pry=2.1, hr=1.3, er=0.5),
+    },
+    # v0.9 identity kept (amber irises, lash ticks) with the stare corrected:
+    # openings trimmed ~10%, pupils rounder, second highlight tamed.
+    'modern': {
+        'open':  dict(rx=4.9, ry=5.2, prx=2.1, pry=2.35, hr=1.45, er=0.5),
+        'wide':  dict(rx=5.15, ry=5.5, prx=2.2, pry=2.5, hr=1.5, er=0.55),
+        'big':   dict(rx=5.5, ry=5.9, prx=1.75, pry=2.15, hr=1.35, er=0.55),
+    },
 }
+
+# Non-eye knobs per style: colors, per-face resting lids (override FACE_FORM),
+# lid line weight (0 = no lid line at all), lash ticks, lower-lid hint, the
+# second highlight's opacity, blush, nose and mouth shapes, whisker ink.
+STYLE_KNOBS = {
+    'current': dict(
+        iris=IRIS, iris_edge=IRIS_EDGE, iris_stroke=1.5, pupil=PUPIL,
+        er_op=.85, lid_line=1.9, lid_dome=4.2, lash=True, hint=True,
+        lids={}, blush=(6.8, 3.4, .5), nose='soft', mouth='soft', whisker_op=.55,
+        whiskers=True),
+    'classic': dict(
+        iris=FUR_EDGE, iris_edge=FUR_EDGE, iris_stroke=0, pupil=FUR_DARK,
+        er_op=0, lid_line=0, lid_dome=4.2, lash=False, hint=False,
+        lids={'idle': 0.0, 'left': 0.0, 'right': 0.0, 'curious': 0.0,
+              'playful': 0.0, 'surprised': 0.0, 'content': 0.45,
+              'sleepy': 0.70, 'annoyed': 0.40},
+        blush=(6.0, 3.0, .75), nose='classic', mouth='classic', whisker_op=.6,
+        whiskers=False),
+    'cozy': dict(
+        iris=IRIS, iris_edge=IRIS_EDGE, iris_stroke=1.2, pupil=PUPIL,
+        er_op=.55, lid_line=1.7, lid_dome=4.6, lash=True, hint=True,
+        lids={'idle': .20, 'left': .20, 'right': .20, 'curious': .05,
+              'playful': .12, 'surprised': .12, 'content': .55,
+              'sleepy': .75, 'annoyed': .45},
+        blush=(6.4, 3.2, .6), nose='soft', mouth='soft', whisker_op=.5,
+        whiskers=True),
+    'modern': dict(
+        iris=IRIS, iris_edge=IRIS_EDGE, iris_stroke=1.2, pupil=PUPIL,
+        er_op=.6, lid_line=1.8, lid_dome=4.2, lash=True, hint=True,
+        lids={'idle': .10, 'left': .10, 'right': .10, 'curious': 0.0,
+              'playful': .08, 'surprised': .05, 'content': .52,
+              'sleepy': .72, 'annoyed': .40},
+        blush=(6.6, 3.3, .5), nose='soft', mouth='soft', whisker_op=.55,
+        whiskers=True),
+}
+
+DEFAULT_STYLE = 'cozy'
+STYLE_NAME = DEFAULT_STYLE
+
+
+def set_style(name):
+    global STYLE_NAME
+    if name not in EYE_FORMS:
+        raise ValueError(f'unknown visual style {name!r}')
+    STYLE_NAME = name
+
+
+def style():
+    return STYLE_KNOBS[STYLE_NAME]
 
 # expression -> (eye form, resting lid, mouth)
 FACE_FORM = {
@@ -271,33 +378,42 @@ def eye(cx, cy, form, gaze=0, lid=0.0, outer=-1):
     lash tick leans to (-1 left eye, +1 right eye)."""
     out = []
     g = gaze
-    if form in EYE_FORM:
-        f = EYE_FORM[form]
+    st = style()
+    forms = EYE_FORMS[STYLE_NAME]
+    if form in forms:
+        f = forms[form]
         rx, ry = f['rx'], f['ry']
-        out.append(f'<ellipse cx="{_f(cx+g)}" cy="{_f(cy+0.2)}" rx="{rx}" ry="{ry}" fill="{IRIS}" stroke="{IRIS_EDGE}" stroke-width="1.5"/>')
-        out.append(f'<ellipse cx="{_f(cx+g*1.4)}" cy="{_f(cy+0.5)}" rx="{_f(f["prx"])}" ry="{_f(f["pry"])}" fill="{PUPIL}"/>')
+        edge = (f' stroke="{st["iris_edge"]}" stroke-width="{st["iris_stroke"]}"'
+                if st['iris_stroke'] else '')
+        out.append(f'<ellipse cx="{_f(cx+g)}" cy="{_f(cy+0.2)}" rx="{rx}" ry="{ry}" fill="{st["iris"]}"{edge}/>')
+        out.append(f'<ellipse cx="{_f(cx+g*1.4)}" cy="{_f(cy+0.5)}" rx="{_f(f["prx"])}" ry="{_f(f["pry"])}" fill="{st["pupil"]}"/>')
         out.append(f'<circle cx="{_f(cx+g-1.6)}" cy="{_f(cy-2.5)}" r="{_f(f["hr"])}" fill="{EYE_LIGHT}"/>')
-        out.append(f'<circle cx="{_f(cx+g+1.8)}" cy="{_f(cy+2.4)}" r="{_f(f["er"])}" fill="{EYE_LIGHT}" opacity=".85"/>')
-        # A hint of lower lid keeps the eye almond instead of round.
-        out.append(f'<path d="M{_f(cx-rx*0.62)} {_f(cy+ry+0.9)} Q{_f(cx)} {_f(cy+ry+1.7)} {_f(cx+rx*0.5)} {_f(cy+ry+0.8)}" '
-                   f'fill="none" stroke="{WHISKER}" stroke-width="1.1" stroke-linecap="round" opacity=".35"/>')
+        if f['er'] >= 0.05:
+            out.append(f'<circle cx="{_f(cx+g+1.8)}" cy="{_f(cy+2.4)}" r="{_f(f["er"])}" fill="{EYE_LIGHT}" opacity="{st["er_op"]}"/>')
+        if st['hint']:
+            # A hint of lower lid keeps the eye almond instead of round.
+            out.append(f'<path d="M{_f(cx-rx*0.62)} {_f(cy+ry+0.9)} Q{_f(cx)} {_f(cy+ry+1.7)} {_f(cx+rx*0.5)} {_f(cy+ry+0.8)}" '
+                       f'fill="none" stroke="{WHISKER}" stroke-width="1.1" stroke-linecap="round" opacity=".35"/>')
         if lid > 0.03:
             # The lid is a cream occluder (same fill as the facial marking,
             # so it seams invisibly) with a domed lower edge and a lid line.
             lid_y = cy - ry + lid * 2 * ry
-            edge = f'L{_f(cx+rx+1.6)} {_f(lid_y)} Q{_f(cx)} {_f(lid_y-4.2)} {_f(cx-rx-1.6)} {_f(lid_y)} Z'
-            out.append(f'<path d="M{_f(cx-rx-1.6)} {_f(cy-ry-4)} L{_f(cx+rx+1.6)} {_f(cy-ry-4)} {edge}" fill="{CREAM}"/>')
-            out.append(f'<path d="M{_f(cx-rx-1.6)} {_f(lid_y)} Q{_f(cx)} {_f(lid_y-4.2)} {_f(cx+rx+1.6)} {_f(lid_y)}" '
-                       f'fill="none" stroke="{LID}" stroke-width="2" stroke-linecap="round"/>')
-        else:
+            dome = st['lid_dome']
+            cut = f'L{_f(cx+rx+1.6)} {_f(lid_y)} Q{_f(cx)} {_f(lid_y-dome)} {_f(cx-rx-1.6)} {_f(lid_y)} Z'
+            out.append(f'<path d="M{_f(cx-rx-1.6)} {_f(cy-ry-4)} L{_f(cx+rx+1.6)} {_f(cy-ry-4)} {cut}" fill="{CREAM}"/>')
+            if st['lid_line']:
+                out.append(f'<path d="M{_f(cx-rx-1.6)} {_f(lid_y)} Q{_f(cx)} {_f(lid_y-dome)} {_f(cx+rx+1.6)} {_f(lid_y)}" '
+                           f'fill="none" stroke="{LID}" stroke-width="{st["lid_line"]}" stroke-linecap="round"/>')
+        elif st['lid_line']:
             lid_y = cy - 3.0
-            out.append(f'<path d="M{_f(cx-5.4)} {_f(lid_y)} Q{_f(cx)} {_f(cy-8.6)} {_f(cx+5.4)} {_f(lid_y)}" '
-                       f'fill="none" stroke="{LID}" stroke-width="1.9" stroke-linecap="round"/>')
-        # A short lash tick at the outer corner: the lid carries expression.
-        tick = cx + outer * (rx + 2.4)
-        tick_y = (cy - ry + lid * 2 * ry) if lid > 0.03 else cy - 3.4
-        out.append(f'<path d="M{_f(cx+outer*(rx+0.3))} {_f(tick_y+0.4)} L{_f(tick)} {_f(tick_y-1.4)}" '
-                   f'fill="none" stroke="{LID}" stroke-width="1.5" stroke-linecap="round" opacity=".85"/>')
+            out.append(f'<path d="M{_f(cx-rx)} {_f(lid_y)} Q{_f(cx)} {_f(cy-ry-2.9)} {_f(cx+rx)} {_f(lid_y)}" '
+                       f'fill="none" stroke="{LID}" stroke-width="{st["lid_line"]}" stroke-linecap="round"/>')
+        if st['lash']:
+            # A short lash tick at the outer corner: the lid carries expression.
+            tick = cx + outer * (rx + 2.4)
+            tick_y = (cy - ry + lid * 2 * ry) if lid > 0.03 else cy - 3.4
+            out.append(f'<path d="M{_f(cx+outer*(rx+0.3))} {_f(tick_y+0.4)} L{_f(tick)} {_f(tick_y-1.4)}" '
+                       f'fill="none" stroke="{LID}" stroke-width="1.5" stroke-linecap="round" opacity=".85"/>')
     elif form == 'closed-down':
         out.append(f'<path d="M{_f(cx-5.6)} {_f(cy-0.4)} Q{_f(cx)} {_f(cy+3.6)} {_f(cx+5.6)} {_f(cy-0.4)}" '
                    f'fill="none" stroke="{LID}" stroke-width="2.5" stroke-linecap="round"/>')
@@ -314,6 +430,9 @@ def eye(cx, cy, form, gaze=0, lid=0.0, outer=-1):
 def mouth(name):
     """One mouth per face, anchored on the same three points so expressions
     stay consistent."""
+    if style()['mouth'] == 'classic' and name in ('soft', 'happy', 'affectionate'):
+        # The v0.8.1 w-mouth: slightly wider and lower, in the outline ink.
+        return [f'<path d="M65 79 Q68 84 72 79 Q76 84 79 79" fill="none" stroke="{FUR_EDGE}" stroke-width="2.4" stroke-linecap="round"/>']
     if name == 'curious':
         return [
             f'<ellipse cx="72" cy="80.6" rx="4.3" ry="3.4" fill="{MOUTH}"/>',
@@ -355,7 +474,8 @@ def face(name, half=False, gaze=0):
         gaze = {'left': -2.6, 'right': 2.6}.get(name, gaze)
     else:
         form, lid, mouth_name = FACE_FORM[name]
-    if half and form in EYE_FORM:
+    lid = style()['lids'].get(name, lid)
+    if half and form in EYE_FORMS[STYLE_NAME]:
         lid = min(0.88, lid + 0.45)
     out = []
     if name == 'playful':
@@ -363,8 +483,10 @@ def face(name, half=False, gaze=0):
         out += eye(L, EY, 'closed-up', 0, 0, -1)
         out += eye(R, EY, form, gaze, lid, 1)
     else:
-        out += eye(L, EY, form, gaze if form in EYE_FORM else 0, lid if form in EYE_FORM else 0, -1)
-        out += eye(R, EY, form, gaze if form in EYE_FORM else 0, lid if form in EYE_FORM else 0, 1)
+        out += eye(L, EY, form, gaze if form in EYE_FORMS[STYLE_NAME] else 0,
+                   lid if form in EYE_FORMS[STYLE_NAME] else 0, -1)
+        out += eye(R, EY, form, gaze if form in EYE_FORMS[STYLE_NAME] else 0,
+                   lid if form in EYE_FORMS[STYLE_NAME] else 0, 1)
     out += mouth(mouth_name)
     return out
 
@@ -451,19 +573,33 @@ def head_variants():
         yield (f + '-glR', f, False, 2.6)
 
 
-def generate():
+def generate(rig_dir=RIG, images_dir=IMAGES):
     for name, frags in (('shadow', shadow()), ('tail', tail()), ('torso', torso()),
                         ('paw-left', paw('left')), ('paw-right', paw('right')),
                         ('ear-left', ear('left')), ('ear-right', ear('right')),
                         ('scarf', scarf_band()), ('scarf-tip', scarf_tip())):
-        write(RIG / (name + '.svg'), frags)
+        write(rig_dir / (name + '.svg'), frags)
     for layer, name, half, gaze in head_variants():
-        write(RIG / ('head-' + layer + '.svg'), head_layer(name, half, gaze))
+        write(rig_dir / ('head-' + layer + '.svg'), head_layer(name, half, gaze))
     for f in FACES:
-        write(IMAGES / (f + '.svg'), master(f))
+        write(images_dir / (f + '.svg'), master(f))
     for d in ('left', 'right'):
-        write(IMAGES / (d + '-step1.svg'), master(d, (-3, 2.5), d))
-        write(IMAGES / (d + '-step2.svg'), master(d, (2.5, -3), d))
+        write(images_dir / (d + '-step1.svg'), master(d, (-3, 2.5), d))
+        write(images_dir / (d + '-step2.svg'), master(d, (2.5, -3), d))
+
+
+def candidates():
+    """Dev-only copies of the non-default visual directions, kept for the
+    owner to compare and switch to later. Only the head changes between
+    styles, but masters are generated too so each candidate is standalone."""
+    out = {}
+    for name in ('classic', 'modern'):
+        set_style(name)
+        cand = PREVIEWS / 'candidates' / name
+        generate(rig_dir=cand / 'rig', images_dir=cand)
+        out[name] = cand
+    set_style(DEFAULT_STYLE)
+    return out
 
 
 # --- dev-only side-by-side preview --------------------------------------------
@@ -624,6 +760,15 @@ Regenerate with <code>python3 tools/build_rig.py</code>.</p>
 
 
 if __name__ == '__main__':
+    import sys
+    arg = sys.argv[1] if len(sys.argv) > 1 else None
+    if arg == '--candidates':
+        for name, path in candidates().items():
+            print(f'{name}: {path}')
+        raise SystemExit(0)
+    if arg is not None:
+        set_style(arg)
     generate()
+    candidates()
     preview()
-    print('rig layers, pose masters and dev preview regenerated')
+    print(f'rig layers, pose masters and dev preview regenerated (visual style: {STYLE_NAME})')

@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import "Life.js" as Life
+import "Motion.js" as Motion
 import "Treasures.js" as Treasures
 
 Item {
@@ -147,10 +148,48 @@ Item {
     Timer { id: routine; interval: 5000; repeat: false; running: false; onTriggered: if(pet.visible) pet.tick() }
     onVisibleChanged: { if(ready) { if(visible) routine.restart(); else routine.stop() } }
     Timer { id: heartTimer; interval: 1800; onTriggered: pet.showingHeart=false }
-    Timer { id: blinkTimer; interval: 4300; repeat: true; running: pet.visible && !pet.sleeping && !pet.journalOpen && !pet.treasurePanelOpen
-        onTriggered: if (!pet.walking && !pet.showingHeart && !pet.reducedMotion) { pet.blinking=true; blinkEnd.restart() }
+    // Natural, irregular blinking: gaps jitter between ~2.4 and ~6.6 s with
+    // the occasional quick follow-up, holds vary, and about one blink in five
+    // arrives as a double blink. The randomness is purely visual (Math.random
+    // only reaches Motion's blink scheduler here) — it never touches Life.js,
+    // settings or roaming, so deterministic tests are unaffected.
+    property int pendingDoubles: 1
+    property bool doubleNext: false
+    function beginBlink() {
+        let plan = Motion.blinkPlan(Math.random)
+        pet.pendingDoubles = plan.doubles
+        pet.doubleNext = false
+        blinkEnd.interval = plan.hold
+        pet.blinking = true
+        blinkEnd.restart()
     }
-    Timer { id: blinkEnd; interval: 150; onTriggered: pet.blinking=false }
+    function endBlink() {
+        if (pet.pendingDoubles > 1 && !pet.walking && !pet.showingHeart && !pet.reducedMotion) {
+            pet.pendingDoubles = 1
+            pet.doubleNext = true   // second blink keeps its own short hold
+            blinkStart.interval = 110 + Math.random() * 90
+            blinkStart.restart()
+            return
+        }
+        pet.pendingDoubles = 1
+        pet.doubleNext = false
+        blinkStart.interval = Motion.blinkGap(Math.random)
+        blinkStart.restart()
+    }
+    Timer { id: blinkStart; interval: 2600; repeat: false
+        running: pet.visible && !pet.sleeping && !pet.journalOpen && !pet.treasurePanelOpen
+        onTriggered: {
+            if (pet.walking || pet.showingHeart || pet.reducedMotion) {
+                blinkStart.interval = Motion.blinkGap(Math.random); blinkStart.restart()
+            } else if (pet.doubleNext) {
+                pet.doubleNext = false
+                blinkEnd.interval = Motion.blinkHold(Math.random)
+                pet.blinking = true
+                blinkEnd.restart()
+            } else pet.beginBlink()
+        }
+    }
+    Timer { id: blinkEnd; interval: 150; onTriggered: { pet.blinking = false; pet.endBlink() } }
     Item {
         id: stage
         anchors.fill: parent
@@ -171,6 +210,7 @@ Item {
                 direction:pet.facing
                 moving:(pet.walking && travel.running || pet.roamingActive) && !pet.showingHeart
                 animated:pet.visible && stage.visible && !pet.reducedMotion
+                petting:pet.showingHeart
             }
             MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: pet.interacting=true; onExited: pet.interacting=false; onClicked: pet.petMiso() }
             Text { anchors.top: parent.top; anchors.right: parent.right; text: pet.showingHeart ? "♡" : (pet.sleeping ? "z z" : ""); color:"#f5c2e7"; font.pixelSize:Math.max(12,body.width*0.16) }

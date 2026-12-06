@@ -172,25 +172,30 @@ def paw(side):
     ]
 
 
-def ears():
+def ear(side):
+    """One ear. The rig rotates these around their base on the skull line,
+    so left and right must stay separate parts; the masters draw both."""
     l_out = 'M33.5 52 Q29.5 30 37 16 Q40.5 11.5 45 17 L62.5 38 Q46 36 33.5 52 Z'
-    r_out = f'M{_f(mx(33.5))} 52 Q{_f(mx(29.5))} 30 {_f(mx(37))} 16 Q{_f(mx(40.5))} 11.5 {_f(mx(45))} 17 L{_f(mx(62.5))} 38 Q{_f(mx(46))} 36 {_f(mx(33.5))} 52 Z'
     l_in = 'M38.8 47.5 Q35.2 33 39.8 21.5 Q41.8 17.8 45 21.8 L56.5 36.8 Q46 36 38.8 47.5 Z'
-    r_in = f'M{_f(mx(38.8))} 47.5 Q{_f(mx(35.2))} 33 {_f(mx(39.8))} 21.5 Q{_f(mx(41.8))} 17.8 {_f(mx(45))} 21.8 L{_f(mx(56.5))} 36.8 Q{_f(mx(46))} 36 {_f(mx(38.8))} 47.5 Z'
     l_deep = 'M39.8 45 Q37.8 37.5 39.6 30.5 L49.5 37.6 Q44 37 39.8 45 Z'
-    r_deep = f'M{_f(mx(39.8))} 45 Q{_f(mx(37.8))} 37.5 {_f(mx(39.6))} 30.5 L{_f(mx(49.5))} 37.6 Q{_f(mx(44))} 37 {_f(mx(39.8))} 45 Z'
     l_fluff = 'M41.5 40.5 Q43.5 33.5 46.5 28.5'
-    r_fluff = f'M{_f(mx(41.5))} 40.5 Q{_f(mx(43.5))} 33.5 {_f(mx(46.5))} 28.5'
+    if side == 'left':
+        o, i, dp, fl = l_out, l_in, l_deep, l_fluff
+    else:
+        o = f'M{_f(mx(33.5))} 52 Q{_f(mx(29.5))} 30 {_f(mx(37))} 16 Q{_f(mx(40.5))} 11.5 {_f(mx(45))} 17 L{_f(mx(62.5))} 38 Q{_f(mx(46))} 36 {_f(mx(33.5))} 52 Z'
+        i = f'M{_f(mx(38.8))} 47.5 Q{_f(mx(35.2))} 33 {_f(mx(39.8))} 21.5 Q{_f(mx(41.8))} 17.8 {_f(mx(45))} 21.8 L{_f(mx(56.5))} 36.8 Q{_f(mx(46))} 36 {_f(mx(38.8))} 47.5 Z'
+        dp = f'M{_f(mx(39.8))} 45 Q{_f(mx(37.8))} 37.5 {_f(mx(39.6))} 30.5 L{_f(mx(49.5))} 37.6 Q{_f(mx(44))} 37 {_f(mx(39.8))} 45 Z'
+        fl = f'M{_f(mx(41.5))} 40.5 Q{_f(mx(43.5))} 33.5 {_f(mx(46.5))} 28.5'
     return [
-        f'<path d="{l_out}" fill="{FUR}" stroke="{FUR_EDGE}" stroke-width="2.2" stroke-linejoin="round"/>',
-        f'<path d="{r_out}" fill="{FUR}" stroke="{FUR_EDGE}" stroke-width="2.2" stroke-linejoin="round"/>',
-        f'<path d="{l_in}" fill="{INNEAR}" opacity=".88"/>',
-        f'<path d="{r_in}" fill="{INNEAR}" opacity=".88"/>',
-        f'<path d="{l_deep}" fill="{INNEAR_DEEP}" opacity=".5"/>',
-        f'<path d="{r_deep}" fill="{INNEAR_DEEP}" opacity=".5"/>',
-        f'<path d="{l_fluff}" fill="none" stroke="{CREAM}" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>',
-        f'<path d="{r_fluff}" fill="none" stroke="{CREAM}" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>',
+        f'<path d="{o}" fill="{FUR}" stroke="{FUR_EDGE}" stroke-width="2.2" stroke-linejoin="round"/>',
+        f'<path d="{i}" fill="{INNEAR}" opacity=".88"/>',
+        f'<path d="{dp}" fill="{INNEAR_DEEP}" opacity=".5"/>',
+        f'<path d="{fl}" fill="none" stroke="{CREAM}" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>',
     ]
+
+
+def ears():
+    return ear('left') + ear('right')
 
 
 def head_shape():
@@ -314,7 +319,9 @@ def scarf_tip():
 # --- assembly -----------------------------------------------------------------
 
 def head_layer(face_name):
-    return ears() + head_shape() + markings() + blush() + face(face_name) + nose() + whiskers()
+    # Ears are their own rig layers (they get secondary motion), so the head
+    # layer draws without them; the master poses still include both ears.
+    return head_shape() + markings() + blush() + face(face_name) + nose() + whiskers()
 
 
 def svg_doc(frags):
@@ -350,6 +357,7 @@ FACES = ('idle', 'blink', 'curious', 'happy', 'sleep', 'left', 'right')
 def generate():
     for name, frags in (('shadow', shadow()), ('tail', tail()), ('torso', torso()),
                         ('paw-left', paw('left')), ('paw-right', paw('right')),
+                        ('ear-left', ear('left')), ('ear-right', ear('right')),
                         ('scarf', scarf_band()), ('scarf-tip', scarf_tip())):
         write(RIG / (name + '.svg'), frags)
     for f in FACES:
@@ -429,6 +437,10 @@ def pose_svg(frame, scale_w=160, scale_h=144):
             layers.append(_chain(_frag(_read('paw-left')), [frame['pawL']]))
         elif layer == 'paw-right':
             layers.append(_chain(_frag(_read('paw-right')), [frame['pawR']]))
+        elif layer == 'ear-left':
+            layers.append(_chain(_frag(_read('ear-left')), [frame['earL']] + head_specs))
+        elif layer == 'ear-right':
+            layers.append(_chain(_frag(_read('ear-right')), [frame['earR']] + head_specs))
         elif layer == 'tail':
             layers.append(_chain(_frag(_read('tail')), [frame['tail']]))
         elif layer == 'torso':

@@ -14,12 +14,12 @@
     <ellipse cx="90.5" cy="121" rx="11.2" ry="5.8" fill="#f5e0dc" stroke="#313244" stroke-width="1.6"/>
     <path d="M86.9 118.1 L86.5 122.9 M93.9 117.9 L94.4 122.9" stroke="#dcc3bc" stroke-width="1.5" stroke-linecap="round" fill="none"/>
     <path d="M33.5 52 Q29.5 30 37 16 Q40.5 11.5 45 17 L62.5 38 Q46 36 33.5 52 Z" fill="#45475a" stroke="#313244" stroke-width="2.2" stroke-linejoin="round"/>
-    <path d="M110.5 52 Q114.5 30 107 16 Q103.5 11.5 99 17 L81.5 38 Q98 36 110.5 52 Z" fill="#45475a" stroke="#313244" stroke-width="2.2" stroke-linejoin="round"/>
     <path d="M38.8 47.5 Q35.2 33 39.8 21.5 Q41.8 17.8 45 21.8 L56.5 36.8 Q46 36 38.8 47.5 Z" fill="#eba0ac" opacity=".88"/>
-    <path d="M105.2 47.5 Q108.8 33 104.2 21.5 Q102.2 17.8 99 21.8 L87.5 36.8 Q98 36 105.2 47.5 Z" fill="#eba0ac" opacity=".88"/>
     <path d="M39.8 45 Q37.8 37.5 39.6 30.5 L49.5 37.6 Q44 37 39.8 45 Z" fill="#c97e8f" opacity=".5"/>
-    <path d="M104.2 45 Q106.2 37.5 104.4 30.5 L94.5 37.6 Q100 37 104.2 45 Z" fill="#c97e8f" opacity=".5"/>
     <path d="M41.5 40.5 Q43.5 33.5 46.5 28.5" fill="none" stroke="#f5e0dc" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>
+    <path d="M110.5 52 Q114.5 30 107 16 Q103.5 11.5 99 17 L81.5 38 Q98 36 110.5 52 Z" fill="#45475a" stroke="#313244" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M105.2 47.5 Q108.8 33 104.2 21.5 Q102.2 17.8 99 21.8 L87.5 36.8 Q98 36 105.2 47.5 Z" fill="#eba0ac" opacity=".88"/>
+    <path d="M104.2 45 Q106.2 37.5 104.4 30.5 L94.5 37.6 Q100 37 104.2 45 Z" fill="#c97e8f" opacity=".5"/>
     <path d="M102.5 40.5 Q100.5 33.5 97.5 28.5" fill="none" stroke="#f5e0dc" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>
     <path d="M72 31.5 C52 31.5 38.5 40 33.5 53 C31.5 58.5 30 64.5 29 70 L26.6 74.6 L30.6 76.2 C31.6 82.6 35 88.6 43 92.6 C51 96.4 62 97 72 97 C82 97 93 96.4 101 92.6 C109 88.6 112.4 82.6 113.4 76.2 L117.4 74.6 L115 70 C114 64.5 112.5 58.5 110.5 53 C105.5 40 92 31.5 72 31.5 Z" fill="#45475a" stroke="#313244" stroke-width="2.2" stroke-linejoin="round"/>
     <path d="M48 45 C55 37 63 33.8 71 33.4" fill="none" stroke="#585b70" stroke-width="2.6" stroke-linecap="round" opacity=".45"/>

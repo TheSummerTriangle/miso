@@ -43,19 +43,21 @@ BODY_SAMPLES = [
 
 
 def op_transform(t, op):
+    # Qt (row vectors) applies the most recently called transform to points
+    # first, so pivot ops are written with the inverse-shift call order.
     kind = op[0]
     if kind == 'translate':
         t.translate(op[1], op[2])
     elif kind == 'rotate':
         _, deg, ox, oy = op
-        t.translate(-ox, -oy)
-        t.rotate(deg)
         t.translate(ox, oy)
+        t.rotate(deg)
+        t.translate(-ox, -oy)
     elif kind == 'scale':
         _, sx, sy, ox, oy = op
-        t.translate(-ox, -oy)
-        t.scale(sx, sy)
         t.translate(ox, oy)
+        t.scale(sx, sy)
+        t.translate(-ox, -oy)
     else:
         raise ValueError(f'unknown op {op!r}')
     return t
@@ -73,6 +75,10 @@ def layer_ops(frame, layer):
         return frame['pawL']
     if layer == 'paw-right':
         return frame['pawR']
+    if layer == 'ear-left':
+        return head + frame['earL']
+    if layer == 'ear-right':
+        return head + frame['earR']
     if layer == 'head':
         return head
     if layer == 'scarf-tip':
@@ -96,9 +102,12 @@ def render_frame(frame, scale):
     for layer in LAYER_ORDER:
         ops = layer_ops(frame, layer)
         m = QTransform()
-        for op in ops:
-            op_transform(m, op)
+        # Qt applies transforms to points in reverse call order (row vectors),
+        # so accumulate outer-to-inner: scale first (outermost), then the QML
+        # transform list reversed (QML lists innermost first).
         m.scale(scale, scale)
+        for op in reversed(ops):
+            op_transform(m, op)
         p.setTransform(m, False)
         renderer = QSvgRenderer(QByteArray(layer_source(frame, layer).read_bytes()))
         if not renderer.isValid():

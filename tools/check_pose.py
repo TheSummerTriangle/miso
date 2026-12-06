@@ -28,7 +28,8 @@ BANNED = ('<filter', '<mask', 'linearGradient', 'radialGradient', 'clipPath',
           '<style', 'class=', 'animate', '<script', 'href=', 'xlink:')
 
 FACE_SET = ('idle', 'blink', 'curious', 'happy', 'sleep', 'left', 'right')
-LAYERS = ('shadow', 'tail', 'torso', 'paw-left', 'paw-right', 'scarf', 'scarf-tip')
+LAYERS = ('shadow', 'tail', 'torso', 'paw-left', 'paw-right',
+          'ear-left', 'ear-right', 'scarf', 'scarf-tip')
 
 
 def render(path):
@@ -135,6 +136,18 @@ def main():
                       if img.pixelColor(px, py).alpha() > 8)
         if painted == 0:
             fails.append(f'rig/{name}: layer paints nothing')
+    # The ear layers carry their own motion now, so they must be registered
+    # on the canvas at the master pose anatomy points, not just non-empty.
+    for layer, samples in (('ear-left', [(36, 30, '#45475a'), (43, 33, '#eba0ac')]),
+                           ('ear-right', [(108, 30, '#45475a'), (101, 33, '#eba0ac')])):
+        img = render(RIG / (layer + '.svg'))
+        if img is None:
+            continue
+        for x, y, want in samples:
+            if not close(pixel(img, x, y), want):
+                c = pixel(img, x, y)
+                fails.append(f'rig/{layer}: anatomy at ({x},{y}) is '
+                             f'#{c.red():02x}{c.green():02x}{c.blue():02x}, want {want}')
     for f in faces:
         if render(RIG / f'head-{f}.svg') is None:
             fails.append(f'rig/head-{f}: QtSvg could not render')

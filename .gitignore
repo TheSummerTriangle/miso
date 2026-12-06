@@ -4,3 +4,8 @@ __pycache__/
 
 # dev-only generated pose renders (regenerate with tools/render_preview.py)
 previews/*.png
+
+# dev-only animated timeline preview (regenerate with tools/animation_preview.py)
+previews/animation/
+previews/animation.webm
+previews/animation.html

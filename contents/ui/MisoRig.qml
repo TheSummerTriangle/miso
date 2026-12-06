@@ -1,78 +1,213 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import "Motion.js" as Motion
 
+// Miso's layered rig. All motion math lives in Motion.js as pure functions
+// of `phase` and pose inputs; this file only wires values to layers.
+// Pose targets change rarely and are smoothed with Behaviors (compatible
+// poses blend between each other); rhythmic motion is analytic and exactly
+// zero when `animated` is false, so reduced motion is completely static.
 Item {
     id: rig
     property string face: "idle"
     property string pose: "rest"
     property bool moving: false
     property bool animated: true
+    property bool petting: false
     property int direction: 1
     property real phase: 0
     property real breath: 0
     property real wag: 0
+    // Sleep twitch envelope (-1..1) and which ear it lands on (0 = both).
+    property real earTwitch: 0
+    property int twitchSide: 1
+    property int pendingFlicks: 0
     readonly property bool sleeping: pose === "curl"
     readonly property bool seated: pose === "sit"
     readonly property bool stretching: pose === "stretch"
     readonly property bool dancing: pose === "dance"
-    readonly property real stride: moving ? Math.sin(phase * Math.PI * 2) : 0
-    readonly property real lift: moving ? -Math.abs(stride)*2.4 : 0
-    readonly property real jump: pose === "hop" ? -Math.abs(Math.sin(phase * Math.PI))*9 : 0
-    // Gentle dance: a soft bounce and a side-to-side sway on the beat.
-    readonly property real danceStep: dancing ? Math.sin(phase * Math.PI * 2) : 0
-    readonly property real bob: dancing ? -Math.abs(Math.sin(phase * Math.PI * 2))*4 : 0
-    readonly property real headDrop: sleeping ? 20 : seated ? 8 : stretching ? 15 : 0
-    readonly property real torsoDrop: sleeping ? 13 : seated ? 4 : stretching ? 9 : 0
-    readonly property real lean: sleeping ? -13 : stretching ? -12 : pose === "peek" ? 8 : moving ? direction*3 : 0
-    NumberAnimation on phase { from:0; to:1; duration:800; loops:Animation.Infinite; running:rig.animated && (rig.moving || rig.pose === "hop" || rig.dancing); onStopped:rig.phase=0 }
+    readonly property bool hopping: pose === "hop"
+
+    // One cycle clock for all rhythmic motion, tempo per movement kind.
+    NumberAnimation on phase {
+        from: 0; to: 1; loops: Animation.Infinite
+        duration: rig.dancing ? 760 : rig.hopping ? 1150 : 820
+        running: rig.animated && (rig.moving || rig.hopping || rig.dancing)
+        onStopped: rig.phase = 0
+    }
+    // Breathing: shallow and unhurried awake, slower and deeper asleep.
     SequentialAnimation on breath {
-        running:rig.animated; loops:Animation.Infinite
-        NumberAnimation { to:1; duration:1500; easing.type:Easing.InOutSine }
-        NumberAnimation { to:0; duration:1500; easing.type:Easing.InOutSine }
-        onStopped:rig.breath=0
+        running: rig.animated; loops: Animation.Infinite
+        NumberAnimation { to: rig.sleeping ? 1.6 : 1; duration: rig.sleeping ? 2300 : 1900; easing.type: Easing.InOutSine }
+        NumberAnimation { to: 0; duration: rig.sleeping ? 2900 : 2300; easing.type: Easing.InOutSine }
+        onStopped: rig.breath = 0
     }
+    // The tail's own slow idle sway; quicker when she is being petted.
     SequentialAnimation on wag {
-        running:rig.animated && !rig.sleeping; loops:Animation.Infinite
-        NumberAnimation { to:9; duration:900; easing.type:Easing.InOutSine }
-        NumberAnimation { to:-6; duration:1300; easing.type:Easing.InOutSine }
-        NumberAnimation { to:0; duration:700; easing.type:Easing.InOutSine }
-        onStopped:rig.wag=0
+        running: rig.animated && !rig.sleeping; loops: Animation.Infinite
+        NumberAnimation { to: 9; duration: rig.petting ? 420 : 900; easing.type: Easing.InOutSine }
+        NumberAnimation { to: -6; duration: rig.petting ? 520 : 1300; easing.type: Easing.InOutSine }
+        NumberAnimation { to: 0; duration: rig.petting ? 260 : 700; easing.type: Easing.InOutSine }
+        onStopped: rig.wag = 0
     }
+
+    // Smoothed pose targets: every layer eases to the new pose together.
+    property real headDrop: Motion.headDrop(pose, petting)
+    property real bodyDrop: Motion.bodyDrop(pose)
+    property real lean: Motion.lean(pose, petting, moving, direction)
+    property real tailRest: Motion.tailRest(pose, petting)
+    property real torsoSpread: Motion.torsoSpread(pose)
+    property real torsoSquash: Motion.torsoSquash(pose)
+    property real tuck: Motion.pawTuck(pose)
+    property real tuckY: Motion.pawTuckY(pose)
+    property real scarfRest: Motion.scarfTipRest(pose)
+    Behavior on headDrop { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
+    Behavior on bodyDrop { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
+    Behavior on lean { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
+    Behavior on tailRest { enabled: rig.animated; NumberAnimation { duration: 280; easing.type: Easing.InOutSine } }
+    Behavior on torsoSpread { enabled: rig.animated; NumberAnimation { duration: 350; easing.type: Easing.InOutSine } }
+    Behavior on torsoSquash { enabled: rig.animated; NumberAnimation { duration: 350; easing.type: Easing.InOutSine } }
+    Behavior on tuck { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutCubic } }
+    Behavior on tuckY { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutCubic } }
+    Behavior on scarfRest { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
+
+    // Rhythmic values (analytic; zero unless moving/dancing/hopping + animated).
+    readonly property bool walkActive: animated && moving
+    readonly property bool danceActive: animated && dancing
+    readonly property bool hopActive: animated && hopping
+    readonly property real gaitLift: Motion.bodyLift(phase, walkActive)
+    readonly property real headSteady: Motion.headLift(phase, walkActive)
+    readonly property real gaitX: Motion.danceSway(phase, danceActive) * 2.2
+    readonly property real bob: Motion.danceBounce(phase, danceActive)
+    readonly property real hopJ: Motion.hopJump(phase, hopActive)
+    readonly property real hopC: Motion.hopCrouch(phase, hopActive)
+    readonly property real airTime: hopJ + bob   // anything airborne shares this
+    readonly property real earGait: Motion.earGait(phase, walkActive) * direction
+    readonly property real earSway: Motion.danceSway(phase, danceActive)
+
+    // Occasional dream twitch while asleep: an ear flick (sometimes a quick
+    // double), with the tail joining softly. Visual only — never simulation.
+    Timer {
+        id: twitchTimer
+        interval: 9000; repeat: false
+        running: rig.animated && rig.sleeping
+        onTriggered: {
+            var plan = Motion.sleepTwitchPlan(Math.random)
+            rig.pendingFlicks = plan.doubles
+            rig.twitchSide = plan.side
+            if (!flickSeq.running) flickSeq.restart()
+            twitchTimer.interval = Motion.sleepTwitchGap(Math.random)
+            twitchTimer.restart()
+        }
+    }
+    SequentialAnimation {
+        id: flickSeq
+        NumberAnimation { target: rig; property: "earTwitch"; to: 1; duration: 80; easing.type: Easing.OutQuad }
+        NumberAnimation { target: rig; property: "earTwitch"; to: -0.6; duration: 140; easing.type: Easing.InOutSine }
+        NumberAnimation { target: rig; property: "earTwitch"; to: 0; duration: 260; easing.type: Easing.InOutSine }
+        onFinished: {
+            if (rig.pendingFlicks > 1) { rig.pendingFlicks = 1; flickGap.restart() }
+            else rig.pendingFlicks = 0
+        }
+    }
+    Timer { id: flickGap; interval: 240; onTriggered: { if (rig.animated && rig.sleeping && !flickSeq.running) flickSeq.restart() } }
+
     Item {
-        width:160; height:144; anchors.centerIn:parent
-        scale:Math.min(rig.width/160,rig.height/144)
-        Image { anchors.fill:parent; source:"../images/rig/shadow.svg"; opacity:(rig.jump+rig.bob) < -2 ? 0.65 : 1 }
+        width: 160; height: 144; anchors.centerIn: parent
+        scale: Math.min(rig.width / 160, rig.height / 144)
         Image {
-            anchors.fill:parent; source:"../images/rig/tail.svg"
-            transform: [Translate { y:rig.torsoDrop*0.5+rig.lift+rig.jump+rig.bob }, Rotation { origin.x:105; origin.y:109; angle:rig.sleeping ? 19 : rig.wag; Behavior on angle { enabled:rig.animated; NumberAnimation { duration:180 } } }]
+            anchors.fill: parent; source: "../images/rig/shadow.svg"
+            // The shadow softens and shrinks as she leaves the ground.
+            opacity: 1 - Math.min(0.4, Math.abs(rig.airTime) * 0.05)
+            transform: Scale { origin.x: 77; origin.y: 128; xScale: Math.max(0.85, 1 + rig.airTime * 0.012); yScale: Math.max(0.9, 1 + rig.airTime * 0.006) }
         }
         Image {
-            anchors.fill:parent; source:"../images/rig/torso.svg"
-            transform: [Scale { origin.x:75; origin.y:123.5; xScale:rig.sleeping ? 1.15 : rig.stretching ? 1.12 : 1; yScale:rig.sleeping ? 0.72 : rig.stretching ? 0.82 : 1; Behavior on xScale {enabled:rig.animated; NumberAnimation {duration:350}} Behavior on yScale {enabled:rig.animated; NumberAnimation {duration:350}} }, Translate { y:rig.lift+rig.jump+rig.bob-rig.breath*0.7 }]
+            anchors.fill: parent; source: "../images/rig/tail.svg"
+            // Base rides with the body; angle = rest + idle wag + counter-sway
+            // against the gait + lagged dance sway + a soft sleep flick.
+            transform: [
+                Translate { x: rig.gaitX * 0.7; y: rig.bodyDrop * 0.5 + rig.gaitLift + rig.airTime + rig.breath * 0.4 },
+                Rotation { origin.x: 105; origin.y: 109
+                    angle: rig.tailRest + rig.wag
+                        + Motion.tailSway(rig.phase, rig.walkActive, rig.direction)
+                        + Motion.danceTail(rig.phase, rig.danceActive)
+                        + rig.earTwitch * 3 }
+            ]
         }
         Image {
-            anchors.fill:parent; source:"../images/rig/paw-left.svg"
-            transform:Translate { x:rig.stride*6*rig.direction-(rig.stretching ? 10 : 0)+rig.danceStep*5+(rig.sleeping ? 6 : 0); y:-Math.max(0,rig.stride)*7-Math.max(0,rig.danceStep)*4+rig.jump+rig.bob+(rig.sleeping ? 2 : 0) }
+            anchors.fill: parent; source: "../images/rig/torso.svg"
+            // Squash from the crouch rides on top of the smoothed pose scale.
+            transform: [
+                Scale { origin.x: 75; origin.y: 123.5
+                    xScale: rig.torsoSpread
+                    yScale: rig.torsoSquash * Motion.breathTorsoScale(rig.breath) * (1 - rig.hopC * 0.008) },
+                Translate { x: rig.gaitX; y: rig.bodyDrop + rig.gaitLift + rig.hopJ + rig.hopC + rig.bob + Motion.breathTorsoY(rig.breath) }
+            ]
         }
         Image {
-            anchors.fill:parent; source:"../images/rig/paw-right.svg"
-            transform:Translate { x:-rig.stride*6*rig.direction+(rig.stretching ? 5 : 0)-rig.danceStep*5-(rig.sleeping ? 6 : 0); y:-Math.max(0,-rig.stride)*7-Math.max(0,-rig.danceStep)*4+rig.jump+rig.bob+(rig.sleeping ? 2 : 0) }
+            anchors.fill: parent; source: "../images/rig/paw-left.svg"
+            // Paws stay planted while walking (the body lifts over them),
+            // lift together on hops and dance bounces, tuck in when curled.
+            transform: Translate {
+                x: Motion.pawSwingX(rig.phase, rig.walkActive, 1, rig.direction)
+                    + rig.tuck + rig.direction * 3 * rig.earSway
+                    + rig.direction * 4 * Motion.danceTap(rig.phase, rig.danceActive, 1)
+                y: Motion.pawSwingY(rig.phase, rig.walkActive, 1)
+                    + rig.tuckY + rig.airTime - 3 * Motion.danceTap(rig.phase, rig.danceActive, 1)
+            }
+        }
+        Image {
+            anchors.fill: parent; source: "../images/rig/paw-right.svg"
+            transform: Translate {
+                x: Motion.pawSwingX(rig.phase, rig.walkActive, -1, rig.direction)
+                    - rig.tuck - rig.direction * 3 * rig.earSway
+                    + rig.direction * 4 * Motion.danceTap(rig.phase, rig.danceActive, -1)
+                y: Motion.pawSwingY(rig.phase, rig.walkActive, -1)
+                    + rig.tuckY + rig.airTime - 3 * Motion.danceTap(rig.phase, rig.danceActive, -1)
+            }
         }
         Item {
             id: headAssembly
-            anchors.fill:parent
-            property real drop:rig.headDrop
-            property real tilt:rig.lean
-            Behavior on drop {enabled:rig.animated; NumberAnimation {duration:420; easing.type:Easing.InOutSine}}
-            Behavior on tilt {enabled:rig.animated; NumberAnimation {duration:420; easing.type:Easing.InOutSine}}
-            transform:[Rotation {origin.x:72; origin.y:92; angle:headAssembly.tilt}, Rotation {origin.x:72; origin.y:92; angle:rig.danceStep*6}, Translate {y:headAssembly.drop+rig.lift+rig.jump+rig.bob-rig.breath*1.4}]
+            anchors.fill: parent
+            // Head lags the body's sway a little and steadies through the
+            // walk, so turns and stops have visible follow-through.
+            transform: [
+                Rotation { origin.x: 72; origin.y: 92
+                    angle: headAssembly.tilt
+                        + Motion.wave(rig.phase, 0.1) * 1.6 * rig.direction * (rig.walkActive ? 1 : 0)
+                        + Motion.danceHeadTilt(rig.phase, rig.danceActive) },
+                Translate { x: rig.gaitX * 0.4; y: headAssembly.drop + rig.headSteady + rig.airTime + Motion.breathHeadY(rig.breath) }
+            ]
+            property real drop: rig.headDrop + rig.hopC * 0.6
+            property real tilt: rig.lean
+            Behavior on drop { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
+            Behavior on tilt { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
+            // Ears ride with the head and carry their own small lag, breath
+            // and dream flicks. Drawn under the head like the master poses.
+            Image {
+                anchors.fill: parent; source: "../images/rig/ear-left.svg"
+                transform: Rotation { origin.x: 46; origin.y: 48
+                    angle: Motion.earAngle(rig.earGait, rig.earSway, Motion.breathEar(rig.breath), rig.earTwitch, rig.twitchSide, -1, rig.petting) }
+            }
+            Image {
+                anchors.fill: parent; source: "../images/rig/ear-right.svg"
+                transform: Rotation { origin.x: 98; origin.y: 48
+                    angle: Motion.earAngle(rig.earGait, rig.earSway, Motion.breathEar(rig.breath), rig.earTwitch, rig.twitchSide, 1, rig.petting) }
+            }
             // Keep all expressions loaded so a blink never flashes a blank frame.
             Repeater {
-                model:["idle","blink","curious","happy","sleep","left","right"]
-                Image { required property string modelData; anchors.fill:parent; source:"../images/rig/head-"+modelData+".svg"; visible:rig.face===modelData }
+                model: ["idle", "blink", "curious", "happy", "sleep", "left", "right"]
+                Image { required property string modelData; anchors.fill: parent; source: "../images/rig/head-" + modelData + ".svg"; visible: rig.face === modelData }
             }
-            Image { anchors.fill:parent; source:"../images/rig/scarf-tip.svg"; transform:Rotation {origin.x:95; origin.y:101.5; angle:rig.sleeping ? 15 : rig.moving ? rig.direction*(9+rig.stride*6) : rig.wag*0.4} }
-            Image { anchors.fill:parent; source:"../images/rig/scarf.svg" }
+            Image {
+                anchors.fill: parent; source: "../images/rig/scarf-tip.svg"
+                // The loose end lags the body by ~12% of the gait cycle.
+                transform: Rotation { origin.x: 95; origin.y: 101.5
+                    angle: rig.scarfRest + rig.wag * 0.4 + rig.breath * 0.6
+                        + Motion.scarfTipWalk(rig.phase, rig.walkActive, rig.direction)
+                        + (rig.danceActive ? rig.earSway * rig.direction * 5 : 0) }
+            }
+            Image { anchors.fill: parent; source: "../images/rig/scarf.svg" }
         }
     }
 }

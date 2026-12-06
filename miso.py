@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import os, sys, re, random, configparser
 from pathlib import Path
+from awareness import Awareness
 # XWayland gives Qt's topmost and position flags normal window-manager semantics.
 if os.environ.get('XDG_SESSION_TYPE') == 'wayland' and os.environ.get('DISPLAY'):
     os.environ.setdefault('QT_QPA_PLATFORM', 'xcb')
@@ -117,7 +118,7 @@ class Controller(QObject):
     changed=Signal()
     roamStart=Signal(int)
     roamStopped=Signal()
-    def __init__(self, app, view, settings):
+    def __init__(self, app, view, settings, awareness=None):
         super().__init__(); self.app=app; self.view=view; self.settings=settings
         self.skip=getattr(view,'skip',None)
         self._pinned=settings.value('pinned',True,type=bool); self.click=False
@@ -131,6 +132,7 @@ class Controller(QObject):
         self.menu.addAction('Toggle always on top',lambda:self.setPinned(not self._pinned))
         self.roamAction=self.menu.addAction('Desktop roaming'); self.roamAction.setCheckable(True); self.roamAction.setChecked(self._roaming)
         self.roamAction.toggled.connect(self.setRoaming)
+        if awareness is not None: self.addAwarenessMenu(awareness)
         self.menu.addSeparator(); self.menu.addAction('Quit Miso',self.quitPet)
         self.tray.setContextMenu(self.menu)
         if self.trayAvailable:
@@ -183,6 +185,25 @@ class Controller(QObject):
         if self.roamAction.isChecked()!=b: self.roamAction.setChecked(b)
         if self._roamActive: self.roam_anim.stop()
         self.scheduleRoam(); self.changed.emit()
+    def addAwarenessMenu(self,awareness):
+        # Independent toggles mirrored from the QML menu; both write the same
+        # QSettings keys through the Awareness object. Media stays off by default.
+        self.awareness=awareness
+        sub=self.menu.addMenu('Awareness')
+        specs=[('Local time context','timeEnabled',awareness.setTimeEnabled),
+               ('Seasons & holidays','seasonEnabled',awareness.setSeasonEnabled),
+               ('Media awareness (MPRIS)','mediaEnabled',awareness.setMediaEnabled),
+               ('Music genre hints','genreEnabled',awareness.setGenreEnabled)]
+        self.awarenessActions=[]
+        for label,prop,setter in specs:
+            act=sub.addAction(label); act.setCheckable(True)
+            act.setChecked(getattr(awareness,prop)); act.toggled.connect(setter)
+            self.awarenessActions.append((act,prop))
+        def sync():
+            for act,prop in self.awarenessActions:
+                want=getattr(awareness,prop)
+                if act.isChecked()!=want: act.setChecked(want)
+        awareness.changed.connect(sync)
     @Property(bool,notify=changed)
     def pinned(self): return self._pinned
     @Property(bool,constant=True)
@@ -247,7 +268,9 @@ def main():
     settings=QSettings(); import_widget(settings)
     QQuickWindow.setDefaultAlphaBuffer(True)
     view=CompanionView(X11Skip()); view.setTitle('Miso Companion'); view.setColor(QColor('transparent')); view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
-    ctrl=Controller(app,view,settings); view.setFlags(ctrl.flags()); view.rootContext().setContextProperty('companion',ctrl)
+    awareness=Awareness(settings)  # optional on-device context; media queries off by default
+    ctrl=Controller(app,view,settings,awareness); view.setFlags(ctrl.flags()); view.rootContext().setContextProperty('companion',ctrl)
+    view.rootContext().setContextProperty('awareness',awareness)
     view.setSource(QUrl.fromLocalFile(str(BASE/'contents/ui/Companion.qml')))
     if view.status()==QQuickView.Status.Error:
         for err in view.errors(): print(err.toString(),file=sys.stderr)

@@ -21,6 +21,8 @@ Item {
     }
     Pet { id: miso; anchors.fill: parent; settings: life; showCaption: life.showCaption }
     readonly property bool roamBlocked: miso.roamBlocked || actions.visible
+    // Miso Awareness (optional): fine if the awareness context property is absent.
+    readonly property bool haveAwareness: typeof awareness !== "undefined" && awareness !== null
     Connections {
         target: companion
         function onRoamStart(direction) { miso.startRoam(direction) }
@@ -51,6 +53,13 @@ Item {
         Controls.MenuItem { text: "Large"; onTriggered: companion.resizePet(420, 290) }
         Controls.MenuItem { text: "Keep above other windows"; checkable: true; checked: companion.pinned; onTriggered: companion.setPinned(checked) }
         Controls.MenuItem { text: "Desktop roaming"; checkable: true; checked: companion.roaming; onTriggered: companion.setRoaming(checked) }
+        Controls.Menu {
+            title: "Awareness"
+            Controls.MenuItem { text: "Local time context"; checkable: true; checked: root.haveAwareness ? awareness.timeEnabled : false; enabled: root.haveAwareness; onTriggered: awareness.setTimeEnabled(checked) }
+            Controls.MenuItem { text: "Seasons & holidays"; checkable: true; checked: root.haveAwareness ? awareness.seasonEnabled : false; enabled: root.haveAwareness; onTriggered: awareness.setSeasonEnabled(checked) }
+            Controls.MenuItem { text: "Media awareness (MPRIS)"; checkable: true; checked: root.haveAwareness ? awareness.mediaEnabled : false; enabled: root.haveAwareness; onTriggered: awareness.setMediaEnabled(checked) }
+            Controls.MenuItem { text: "Music genre hints"; checkable: true; checked: root.haveAwareness ? awareness.genreEnabled : false; enabled: root.haveAwareness && awareness.mediaEnabled; onTriggered: awareness.setGenreEnabled(checked) }
+        }
         Controls.MenuItem { text: "Click through (restore from tray)"; enabled: companion.trayAvailable; onTriggered: companion.setClickThrough(true) }
         Controls.MenuItem { text: "Hide in tray"; enabled: companion.trayAvailable; onTriggered: companion.hidePet() }
         Controls.MenuItem { text: "Quit Miso"; onTriggered: companion.quitPet() }

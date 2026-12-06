@@ -82,7 +82,8 @@ Item {
         if (!ready || interacting || showingHeart || journalOpen || treasurePanelOpen) { routine.interval=4000; routine.restart(); return }
         let now = Date.now()
         let owned = ownedTreasures()
-        let choice = Life.choose(Math.random, new Date().getHours(), temperament, settings.lastRare, now, activity, owned)
+        let ctx = (typeof awareness === "undefined" || !awareness) ? null : awareness.snapshot()
+        let choice = Life.choose(Math.random, new Date().getHours(), temperament, settings.lastRare, now, activity, owned, ctx)
         activity = choice.id
         sequence = Life.story(activity, Math.random)
         beatIndex = -1

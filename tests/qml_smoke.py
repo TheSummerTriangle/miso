@@ -71,6 +71,57 @@ class CompanionStub(QObject):
         pass
 
 
+class AwarenessStub(QObject):
+    # Mirrors awareness.py's QML surface with everything neutral.
+    @Property(bool, constant=True)
+    def enabled(self):
+        return True
+
+    @Property(bool, constant=True)
+    def timeEnabled(self):
+        return True
+
+    @Property(bool, constant=True)
+    def seasonEnabled(self):
+        return True
+
+    @Property(bool, constant=True)
+    def mediaEnabled(self):
+        return False
+
+    @Property(bool, constant=True)
+    def genreEnabled(self):
+        return True
+
+    @Property(str, constant=True)
+    def mediaStatus(self):
+        return "unknown"
+
+    @Slot(result="QVariantMap")
+    def snapshot(self):
+        return {}
+
+    @Slot(bool)
+    def setEnabled(self, value):
+        pass
+
+    @Slot(bool)
+    def setTimeEnabled(self, value):
+        pass
+
+    @Slot(bool)
+    def setSeasonEnabled(self, value):
+        pass
+
+    @Slot(bool)
+    def setMediaEnabled(self, value):
+        pass
+
+    @Slot(bool)
+    def setGenreEnabled(self, value):
+        pass
+
+
 def load(app, path, context=None, size=(300, 210), props=None):
     view = QQuickView()
     view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
@@ -104,8 +155,10 @@ def main():
 
     ok = True
     stub = CompanionStub()  # keep a Python reference alive for the context property
+    aware = AwarenessStub()
     ok &= load(app, BASE / "contents/ui/Companion.qml",
-               context=lambda view: view.rootContext().setContextProperty("companion", stub))
+               context=lambda view: (view.rootContext().setContextProperty("companion", stub),
+                                     view.rootContext().setContextProperty("awareness", aware)))
     sample = ('{"version":1,"items":['
               '{"id":"book","acquiredAt":1700000000000,"favorite":true,"uses":3},'
               '{"id":"moonstone","acquiredAt":1700000500000,"favorite":false,"uses":0}]}')

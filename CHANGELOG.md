@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 — Miso Awareness (Milestone 1)
+- New optional, on-device context module (`awareness.py`): local time with a time-of-day category, meteorological season, a small fixed set of neutral calendar holidays, and — only when the user explicitly enables it — music playback state via the Linux MPRIS D-Bus interface plus the genre a player publishes on its own. Anything unavailable reads as a neutral "unknown".
+- New "Awareness" submenu in Miso's right-click menu and the tray menu with independent toggles: local time context, seasons & holidays, media awareness and genre hints. Media awareness is OFF by default; disabling it stops the poll timer immediately, resets the media state to unknown and drops any in-flight reply.
+- Activity selection (`Life.choose`) accepts an optional context and applies only gentle nudges — every multiplier is capped to [0.8, 1.3], unknown values change nothing, and the rare visitor encounter stays fully independent. Existing activities, stories, poses and animations are reused; Miso keeps her own personality and routines.
+- Privacy: no screenshots, microphone, keystrokes, browser history or document inspection; no titles, artists, URLs or activity history collected or persisted (the MPRIS Metadata reply is inspected for `xesam:genre` only); no network requests or external AI. Media queries run off the GUI thread with short D-Bus timeouts and an absent, private or broken session bus degrades quietly.
+- New focused tests with simulated environment states (`python3 tests/awareness_test.py`, no real bus needed) plus awareness sweeps in `node tests/life.test.cjs` proving the context is gentle, neutral when unknown and never dominant; the real MPRIS read path and all previous roaming/taskbar/journal/inventory behavior were verified against the live bus and window.
+- Not in this milestone: active-window monitoring, current-events feeds, LLM integration and any new asset packs.
+
 ## 0.7.1 — Out of the Task Manager for Good
 - The Qt tool-window hint alone was not enough: Miso reappeared in the KDE task manager after Plasma Shell restarted. The companion window now explicitly requests the EWMH `_NET_WM_STATE_SKIP_TASKBAR` and `_NET_WM_STATE_SKIP_PAGER` window states on X11/XWayland via a small libX11 + ctypes integration (no new packages), merging with existing states so always-on-top (`_NET_WM_STATE_ABOVE`) is preserved.
 - Because the states live on the window itself and are re-asserted on every show, native-window recreation (pin and click-through toggles), hide/show cycles and the resize timer path, KWin keeps Miso out of the task manager, the pager and Alt+Tab across Plasma Shell restarts.

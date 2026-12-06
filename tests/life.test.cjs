@@ -75,3 +75,39 @@ assert.equal(sweepReads([]), sweepReads(undefined), 'omitted owned matches empty
 assert.equal(ctx.choose(() => 0, 12, 'Curious', '', 100000000, 'idle').id, 'visitor',
   'rare visitor behavior preserved without owned');
 console.log('PASS: treasure rewards, deterministic outcomes and ownership influence');
+
+// --- v0.8.0: optional awareness context gently nudges selection ----------
+function sweep(ac, hour = 12) {
+  const counts = {};
+  for (let i = 0; i < 400; i++) {
+    const v = (i + 0.5) / 400;
+    let calls = 0;
+    const rnd = () => { calls += 1; return calls === 1 ? 0.5 : v; };
+    const ev = ctx.choose(rnd, hour, 'Neutral', '', 100000000, 'idle', undefined, ac);
+    counts[ev.id] = (counts[ev.id] || 0) + 1;
+  }
+  return counts;
+}
+const neutral = sweep(undefined);
+// Unknown or missing context changes nothing at all.
+for (const unknown of [null, {}, {timeOfDay: 'unknown', season: 'unknown', mediaStatus: 'unknown', mediaMood: 'unknown'}]) {
+  assert.deepEqual(sweep(unknown), neutral, 'unknown context stays neutral');
+}
+assert.ok(sweep({timeOfDay: 'night'}).nap > neutral.nap, 'night invites a nap');
+assert.ok(sweep({timeOfDay: 'night'}).wander < neutral.wander, 'night calms the wanderer');
+assert.ok(sweep({season: 'winter'}).tea > neutral.tea, 'winter asks for tea');
+assert.ok(sweep({season: 'summer'}).butterfly > neutral.butterfly, 'summer chases butterflies');
+assert.ok(sweep({holiday: 'midwinter'}).tea > neutral.tea, 'a holiday lifts the spirits');
+assert.ok(sweep({mediaStatus: 'playing'}).idle > neutral.idle, 'music holds her attention');
+assert.ok(sweep({mediaMood: 'calm'}).read > neutral.read, 'calm genres suit reading');
+assert.ok(sweep({mediaMood: 'lively'}).wander > neutral.wander, 'lively genres invite a walk');
+// Gentle by construction: the strongest stacking still leaves Miso herself.
+const strong = sweep({timeOfDay: 'evening', season: 'winter', holiday: 'new_year', mediaStatus: 'playing', mediaMood: 'calm'});
+for (const id of ['idle', 'wander', 'read', 'tea', 'fish', 'box', 'nap', 'butterfly']) {
+  assert.ok((strong[id] || 0) > 0, id + ' must stay available even with full context');
+}
+assert.ok(strong.tea < neutral.tea * 2.2, 'context never dominates selection');
+assert.ok(strong.wander > neutral.wander * 0.4, 'context never suppresses an activity');
+assert.equal(ctx.choose(() => 0, 12, 'Neutral', '', 100000000, 'idle', undefined, {season: 'winter'}).id, 'visitor',
+  'rare encounters stay context-independent');
+console.log('PASS: awareness context is gentle, neutral when unknown and never overrides personality');

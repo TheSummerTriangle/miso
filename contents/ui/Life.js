@@ -10,7 +10,53 @@ var events = [
  {id:"butterfly", title:"Watching a butterfly", face:"curious", weight:6, seconds:26},
  {id:"visitor", title:"A tiny friend came to visit", face:"happy", weight:0, seconds:38}
 ];
-function choose(random, hour, temperament, lastRare, now, previous, owned) {
+// Optional awareness context nudges probabilities gently. Every factor stays
+// within [0.8, 1.3] so Miso keeps her own routines: context shifts her mood,
+// it never scripts her, and unknown or missing information changes nothing.
+function contextFactor(e, ctx) {
+    var f = 1;
+    if (!ctx) return f;
+    var tod = ctx.timeOfDay;
+    if (tod === "night") {
+        if (e.id==="nap") f*=1.25;
+        if (e.id==="read") f*=1.1;
+        if (e.id==="wander" || e.id==="butterfly") f*=0.85;
+    } else if (tod === "morning") {
+        if (e.id==="wander" || e.id==="fish") f*=1.15;
+    } else if (tod === "evening") {
+        if (e.id==="tea") f*=1.15;
+        if (e.id==="read") f*=1.1;
+    }
+    var s = ctx.season;
+    if (s === "winter") {
+        if (e.id==="nap") f*=1.15;
+        if (e.id==="tea") f*=1.2;
+    } else if (s === "summer") {
+        if (e.id==="butterfly") f*=1.2;
+        if (e.id==="fish") f*=1.15;
+        if (e.id==="wander") f*=1.05;
+    } else if (s === "spring") {
+        if (e.id==="butterfly") f*=1.15;
+        if (e.id==="wander") f*=1.1;
+    } else if (s === "autumn") {
+        if (e.id==="read") f*=1.2;
+    }
+    if (ctx.holiday) {
+        if (e.id==="tea" || e.id==="box") f*=1.15;
+    }
+    if (ctx.mediaStatus === "playing" && e.id==="idle") f*=1.2;
+    var mood = ctx.mediaMood;
+    if (mood === "calm") {
+        if (e.id==="tea" || e.id==="read" || e.id==="nap") f*=1.1;
+    } else if (mood === "lively") {
+        if (e.id==="wander" || e.id==="fish") f*=1.15;
+    }
+    if (f < 0.8) f = 0.8;
+    if (f > 1.3) f = 1.3;
+    return f;
+}
+
+function choose(random, hour, temperament, lastRare, now, previous, owned, ctx) {
     // One rare encounter at most every 24 hours. No offline simulation.
     if ((!lastRare || now - Number(lastRare) >= 86400000) && random() < 0.008)
         return events[8];
@@ -31,6 +77,7 @@ function choose(random, hour, temperament, lastRare, now, previous, owned) {
             if (owned.indexOf("moonstone")>=0 && e.id==="wander") w*=1.25;
             if (owned.indexOf("rabbit")>=0 && e.id==="idle") w*=1.1;
         }
+        w*=contextFactor(e,ctx);
         weights.push(w); total+=w;
     }
     var r=random()*total;

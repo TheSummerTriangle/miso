@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 — Out of the Task Manager for Good
+- The Qt tool-window hint alone was not enough: Miso reappeared in the KDE task manager after Plasma Shell restarted. The companion window now explicitly requests the EWMH `_NET_WM_STATE_SKIP_TASKBAR` and `_NET_WM_STATE_SKIP_PAGER` window states on X11/XWayland via a small libX11 + ctypes integration (no new packages), merging with existing states so always-on-top (`_NET_WM_STATE_ABOVE`) is preserved.
+- Because the states live on the window itself and are re-asserted on every show, native-window recreation (pin and click-through toggles), hide/show cycles and the resize timer path, KWin keeps Miso out of the task manager, the pager and Alt+Tab across Plasma Shell restarts.
+- Non-X11 backends and missing displays are handled gracefully (the X11 path simply stays inactive); the system tray icon, application-menu launcher, roaming, dragging, animations, memories and inventory are unchanged. No KDE window rules or Plasma configuration were touched.
+- New real-window check (`python3 tests/taskbar_test.py`, skips off X11): independent `xprop` verification of the skip states across first show, hide/show, always-on-top toggles, click-through toggles and resizing.
+
 ## 0.7.0 — A Little Walk
 - Miso now occasionally wanders to a different spot on her monitor: the actual transparent companion window moves, roughly every 75–180 seconds, over a gentle 2–9 second glide using the existing walk animation and facing.
 - Travel is clamped to the current monitor's available desktop geometry, avoiding panels and screen edges; a window left partly outside is nudged back in. Multi-monitor exploration is a later milestone.

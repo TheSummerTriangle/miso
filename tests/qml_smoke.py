@@ -144,6 +144,23 @@ def load(app, path, context=None, size=(300, 210), props=None):
     return True
 
 
+def svg_checks():
+    # Every image asset, including the new miniature headphones, must parse.
+    import xml.etree.ElementTree as ET
+    svgs = sorted((BASE / "contents" / "images").rglob("*.svg"))
+    assert len(svgs) >= 35, "image inventory unexpectedly small"
+    for svg in svgs:
+        try:
+            ET.parse(svg)
+        except ET.ParseError as error:
+            print("SVG ERROR:", svg, error, file=sys.stderr)
+            return False
+    assert (BASE / "contents" / "images" / "prop-headphones.svg").exists(), \
+        "the headphones artwork is missing"
+    print("PASS: all %d SVG assets parse" % len(svgs))
+    return True
+
+
 def main():
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     # Keep the smoke test hermetic: never touch the real Miso settings.
@@ -153,7 +170,7 @@ def main():
     qInstallMessageHandler(handler)
     app = QGuiApplication(sys.argv)
 
-    ok = True
+    ok = svg_checks()
     stub = CompanionStub()  # keep a Python reference alive for the context property
     aware = AwarenessStub()
     ok &= load(app, BASE / "contents/ui/Companion.qml",
@@ -166,6 +183,9 @@ def main():
                props={"inventory": sample}, size=(220, 160))
     ok &= load(app, BASE / "contents/ui/TreasurePanel.qml",
                props={"inventory": ""}, size=(420, 290))
+    # Render the rig directly in the new gentle dance pose.
+    ok &= load(app, BASE / "contents/ui/MisoRig.qml",
+               props={"pose": "dance", "face": "happy", "animated": True}, size=(260, 234))
 
     bad = [m for m in MESSAGES
            if any(token in m for token in ("ReferenceError", "TypeError", "SyntaxError",

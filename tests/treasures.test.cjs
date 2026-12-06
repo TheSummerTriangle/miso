@@ -90,7 +90,7 @@ const companion = fs.readFileSync(path.join(root, 'contents/ui/Companion.qml'), 
 const panel = fs.readFileSync(path.join(root, 'contents/ui/TreasurePanel.qml'), 'utf8');
 const py = fs.readFileSync(path.join(root, 'miso.py'), 'utf8');
 assert.match(pet, /import "Treasures\.js" as Treasures/);
-assert.match(pet, /Life\.choose\([\s\S]*?owned,\s*ctx\)/);
+assert.match(pet, /Life\.choose\([\s\S]*?owned,\s*ctx,\s*settings\.musicTaste\)/);
 assert.match(pet, /Treasures\.acquire\(/);
 assert.match(pet, /TreasurePanel\s*\{/);
 assert.match(companion, /property string inventory:/);

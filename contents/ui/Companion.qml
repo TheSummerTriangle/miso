@@ -16,6 +16,8 @@ Item {
         property string journal: "[]"
         property string inventory: ""
         property string lastRare: ""
+        // Miso's own musical taste ("dance:2,listen:1"); never user media data.
+        property string musicTaste: ""
         property bool showCaption: true
         property bool reducedMotion: false
     }

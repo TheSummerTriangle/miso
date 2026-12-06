@@ -27,7 +27,7 @@ Item {
     property bool roamingActive: false
     property bool reducedMotion: settings ? settings.reducedMotion : false
     readonly property bool walking: motion === "walk"
-    readonly property bool roamBlocked: sleeping || hasProp || journalOpen || treasurePanelOpen || showingHeart || interacting || walking || roamingActive || reducedMotion
+    readonly property bool roamBlocked: sleeping || hasProp || journalOpen || treasurePanelOpen || showingHeart || interacting || walking || motion === "dance" || roamingActive || reducedMotion
     readonly property string faceSource: showingHeart ? "happy" : blinking && !sleeping ? "blink" : expression
     readonly property real spriteWidth: Math.min(260, width * 0.64, height * 0.70)
     readonly property bool sleeping: expression === "sleep"
@@ -83,7 +83,7 @@ Item {
         let now = Date.now()
         let owned = ownedTreasures()
         let ctx = (typeof awareness === "undefined" || !awareness) ? null : awareness.snapshot()
-        let choice = Life.choose(Math.random, new Date().getHours(), temperament, settings.lastRare, now, activity, owned, ctx)
+        let choice = Life.choose(Math.random, new Date().getHours(), temperament, settings.lastRare, now, activity, owned, ctx, settings.musicTaste)
         activity = choice.id
         sequence = Life.story(activity, Math.random)
         beatIndex = -1
@@ -105,6 +105,10 @@ Item {
         let b=sequence[beatIndex]
         activityTitle=b.title; blinking=false; expression=b.face; propName=b.prop; motion=b.action
         claimReward(b, Date.now())
+        // Musical taste is kept only when the activity actually finishes, like
+        // treasure rewards. It stores only her own bounded activity counts.
+        if ((activity === "dance" || activity === "listen") && beatIndex === sequence.length-1)
+            settings.musicTaste = Life.recordTaste(settings.musicTaste, activity)
         if (walking) {
             let target=positionFraction < 0.5 ? 0.70 : 0.30
             facing=target < positionFraction ? -1 : 1
@@ -193,7 +197,7 @@ Item {
             anchors.fill:parent; anchors.margins:10; spacing:5
             Text { text:"Miso's journal"; color:"#89b4fa"; font.bold:true; font.pixelSize:14 }
             Text { width:parent.width; elide:Text.ElideRight; text:pet.temperament+"  ·  "+(pet.settings ? pet.settings.pets : 0)+" pets"; color:"#cdd6f4"; font.pixelSize:11 }
-            Text { text:(pet.settings && pet.settings.discoveries ? pet.settings.discoveries.split(",").length : 0)+" / 9 discoveries"; color:"#94e2d5"; font.pixelSize:11 }
+            Text { text:(pet.settings && pet.settings.discoveries ? pet.settings.discoveries.split(",").length : 0)+" / "+Life.events.length+" discoveries"; color:"#94e2d5"; font.pixelSize:11 }
             ListView { width:parent.width; height:Math.max(0,parent.height-67); clip:true; spacing:3; model:pet.entries
                 delegate: Text { required property var modelData; width:ListView.view.width; text:"✦  "+modelData.title; elide:Text.ElideRight; color:"#cdd6f4"; font.pixelSize:11 }
             }

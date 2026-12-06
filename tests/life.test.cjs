@@ -14,7 +14,7 @@ for (const event of ctx.events) {
       assert.ok(beat.seconds>0 && beat.seconds<120);
       assert.ok(image(beat.face));
       assert.ok(!beat.prop || image('prop-'+beat.prop));
-      assert.ok(['walk','hop','peek','stretch','rest','sit','curl'].includes(beat.action));
+      assert.ok(['walk','hop','peek','stretch','rest','sit','curl','dance'].includes(beat.action));
     }
   }
 }
@@ -111,3 +111,75 @@ assert.ok(strong.wander > neutral.wander * 0.4, 'context never suppresses an act
 assert.equal(ctx.choose(() => 0, 12, 'Neutral', '', 100000000, 'idle', undefined, {season: 'winter'}).id, 'visitor',
   'rare encounters stay context-independent');
 console.log('PASS: awareness context is gentle, neutral when unknown and never overrides personality');
+
+// --- v0.8.1: occasional musical activities, personality tastes ------------
+const eventIds = ctx.events.map(e => e.id);
+assert.ok(eventIds.includes('dance') && eventIds.includes('listen'), 'musical activities exist');
+assert.equal(ctx.events[ctx.events.length-1].id, 'visitor', 'the rare visitor stays last and independent');
+const danceBeats = ctx.story('dance', () => 0);
+assert.ok(danceBeats.some(b => b.action === 'dance'), 'the dance story uses the dance pose');
+assert.ok(ctx.story('listen', () => 0).some(b => b.prop === 'headphones'), 'listening shows the headphones prop');
+for (const storyId of ['dance', 'listen']) {
+  assert.ok(!ctx.story(storyId, () => 0).some(b => b.reward), storyId + ' grants no treasure');
+}
+
+function sweepMusic(ac, temperament = 'Neutral', tasteRaw = undefined, previous = 'idle') {
+  const counts = {};
+  for (let i = 0; i < 400; i++) {
+    const v = (i + 0.5) / 400;
+    let calls = 0;
+    const rnd = () => { calls += 1; return calls === 1 ? 0.5 : v; };
+    const ev = ctx.choose(rnd, 12, temperament, '', 100000000, previous, undefined, ac, tasteRaw);
+    counts[ev.id] = (counts[ev.id] || 0) + 1;
+  }
+  return counts;
+}
+const musicless = sweepMusic(undefined);
+const PLAY = {mediaStatus: 'playing'};
+const playingSweep = sweepMusic(PLAY);
+// Context-aware but occasional: identifiable playback invites them, without
+// dominating her routines, and every old activity stays available.
+assert.ok((playingSweep.dance||0)+(playingSweep.listen||0) > (musicless.dance||0)+(musicless.listen||0),
+  'playback invites musical activities more often');
+assert.ok((playingSweep.dance||0)+(playingSweep.listen||0) < 140, 'musical activities stay a minority');
+for (const id of ['idle','wander','read','tea','fish','box','nap','butterfly']) {
+  assert.ok((playingSweep[id]||0) > 0, id + ' stays available while music plays');
+}
+assert.deepEqual(sweepMusic({}), musicless, 'an empty context changes nothing');
+// Personality-dependent preferences for the broad calm/lively categories.
+const lively = {mediaStatus: 'playing', mediaMood: 'lively'};
+const calm = {mediaStatus: 'playing', mediaMood: 'calm'};
+const factor = (id, temperament, ac) => ctx.musicFactor({id}, temperament, ac, {});
+assert.ok(factor('dance','Adventurous',lively) > factor('dance','Neutral',lively)
+  && factor('dance','Neutral',lively) > factor('dance','Cozy',lively),
+  'Adventurous favors dancing to lively music, Cozy least');
+assert.ok(factor('listen','Cozy',calm) > factor('listen','Neutral',calm)
+  && factor('listen','Neutral',calm) > factor('listen','Adventurous',calm),
+  'Cozy favors quiet listening to calm music, Adventurous least');
+const advL = sweepMusic(lively, 'Adventurous'), advC = sweepMusic(calm, 'Adventurous');
+assert.ok((advL.dance||0) > (advC.dance||0), 'Adventurous dances more to lively than to calm music');
+const cozyC = sweepMusic(calm, 'Cozy'), cozyL = sweepMusic(lively, 'Cozy');
+assert.ok((cozyC.listen||0) > (cozyL.listen||0), 'Cozy listens more to calm than to lively music');
+// A track change can only shift the next pick gently, never trigger her.
+for (const t of [sweepMusic(lively), sweepMusic(calm)]) {
+  assert.ok((t.dance||0)+(t.listen||0) < 170, 'even genre shifts never make her chase every track');
+}
+// Her own persisted taste: bounded counts of her activities only.
+let taste = '';
+for (let i = 0; i < 9; i++) taste = ctx.recordTaste(taste, 'dance');
+assert.equal(taste, 'dance:5', 'taste counts are capped');
+assert.equal(ctx.recordTaste(taste, 'junk'), taste, 'only her musical activities are recorded');
+assert.equal(ctx.recordTaste('garbage:9,dance:2', 'dance'), 'dance:3', 'foreign keys are dropped');
+// Cross-realm safe comparison: Life.js runs in its own vm context.
+const counts = ctx.tasteCounts('title:1,artist:5,url:9,dance:2,listen:1');
+assert.deepEqual(Object.keys(counts).sort(), ['dance','listen'],
+  'never any user listening data through the taste channel');
+assert.equal(JSON.stringify({dance: counts.dance, listen: counts.listen}), '{"dance":2,"listen":1}');
+assert.deepEqual(Object.keys(ctx.tasteCounts(undefined)), []);
+assert.ok((sweepMusic(PLAY, 'Neutral', 'dance:5').dance||0) > (playingSweep.dance||0),
+  'her own taste gently strengthens what she enjoys');
+for (const raw of ['dance:5', 'junk:9', undefined]) {
+  const c = sweepMusic(undefined, 'Neutral', raw);
+  for (const id of ['dance','listen']) assert.ok((c[id]||0) > 0, 'her routines stay her own');
+}
+console.log('PASS: musical activities are occasional, personality-shaped, taste-bound and private');

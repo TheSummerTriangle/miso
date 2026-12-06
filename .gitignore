@@ -19,3 +19,7 @@ previews/expression-gallery.html
 #  visual directions kept for the owner to compare, not shipped)
 previews/soft-and-cozy-gallery.html
 previews/candidates/
+
+# Generated activity previews
+/previews/activities/
+/previews/activity-gallery.html

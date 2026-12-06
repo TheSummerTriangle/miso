@@ -132,6 +132,38 @@ def main():
     assert twitch_seen, "no sleep twitch fired within 12 s of curling up"
     print("PASS: sleeping rig fires an ear twitch within its budget")
 
+    # 6. v0.9.4 day-in-the-life poses load, blend, and drive their own terms.
+    view4, root4 = load_rig(app, pose="groom", face="content", animated=True)
+    assert view4 is not None, "groom rig failed to load"
+    pump(app, 250)
+    assert float(root4.property("phase")) > 0.0, "grooming runs its wash cycle"
+    lick_samples = []
+    for _ in range(12):
+        pump(app, 110)
+        lick_samples.append(float(root4.property("lick")))
+    assert any(v > 0.1 for v in lick_samples), "grooming dips for a lick"
+    assert float(root4.property("pawLift")) > 18.0, "grooming paw rises"
+    assert float(root4.property("pawLean")) > 6.0, "grooming paw reaches"
+    print("PASS: grooming pose blends and drives paw/lick terms")
+
+    view5, root5 = load_rig(app, pose="crouch", face="curious", animated=True)
+    assert view5 is not None, "crouch rig failed to load"
+    pump(app, 500)
+    assert float(root5.property("bodyDrop")) > 2.0, "crouch lowers the body"
+    wiggle_samples = []
+    for _ in range(8):
+        pump(app, 110)
+        wiggle_samples.append(float(root5.property("wiggle")))
+    assert any(abs(w) > 0.1 for w in wiggle_samples), "crouch wiggle fires before the pounce"
+    print("PASS: crouch pose blends and drives the pre-pounce wiggle")
+
+    for pose, face in (("loaf", "sleepy"), ("side", "sleepy")):
+        view6, root6 = load_rig(app, pose=pose, face=face, animated=True)
+        assert view6 is not None, f"{pose} rig failed to load"
+        pump(app, 500)
+        assert float(root6.property("bodyDrop")) > 5.0, f"{pose} lowers the body"
+        assert float(root6.property("tuck")) != 0.0, f"{pose} adjusts the paws"
+
     bad = [m for m in MESSAGES
            if any(token in m for token in ("ReferenceError", "TypeError", "SyntaxError",
                                            "is not defined", "Cannot assign to non-existent",

@@ -18,6 +18,9 @@ Item {
         property string lastRare: ""
         // Miso's own musical taste ("dance:2,listen:1"); never user media data.
         property string musicTaste: ""
+        // Her own recent activity history ("read:1700000000000,...", last 24 h)
+        // for cooldowns and repetition prevention. Only her own ids and times.
+        property string recent: ""
         property bool showCaption: true
         property bool reducedMotion: false
     }

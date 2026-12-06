@@ -88,13 +88,20 @@ function hopCrouch(phase, active) {
 
 // --- pose targets (smoothed in QML via Behavior on these values) -------------
 // Each pose has a settled target; the rig eases between them, so switching
-// from sitting to curling up blends instead of snapping.
+// from sitting to curling up blends instead of snapping. The v0.9.4 poses add
+// ordinary cat things the layers already support: a grooming sit with one paw
+// raised to the face, a stalking crouch, and two more resting positions
+// (loaf and flopped-on-her-side) for varied naps.
 function headDrop(pose, petting) {
     if (petting) return 3;
     switch (pose) {
         case "curl": return 20;
         case "sit": return 8;
         case "stretch": return 15;
+        case "groom": return 10;
+        case "crouch": return 3;
+        case "loaf": return 6;
+        case "side": return 13;
         default: return 0;
     }
 }
@@ -103,6 +110,9 @@ function bodyDrop(pose) {
         case "curl": return 13;
         case "sit": return 4;
         case "stretch": return 9;
+        case "crouch": return 5;
+        case "loaf": return 8;
+        case "side": return 10;
         default: return 0;
     }
 }
@@ -110,6 +120,9 @@ function lean(pose, petting, moving, direction) {
     if (pose === "curl") return -13;
     if (pose === "stretch") return -12;
     if (pose === "peek") return 8;
+    if (pose === "groom") return 7;
+    if (pose === "crouch") return -5;
+    if (pose === "side") return 14;
     if (petting) return -2;
     if (moving) return direction * 3;
     return 0;
@@ -118,6 +131,9 @@ function torsoSpread(pose) {
     switch (pose) {
         case "curl": return 1.15;
         case "stretch": return 1.12;
+        case "crouch": return 1.06;
+        case "loaf": return 1.1;
+        case "side": return 1.22;
         default: return 1;
     }
 }
@@ -125,17 +141,56 @@ function torsoSquash(pose) {
     switch (pose) {
         case "curl": return 0.72;
         case "stretch": return 0.82;
+        case "crouch": return 0.9;
+        case "loaf": return 0.85;
+        case "side": return 0.74;
         default: return 1;
     }
 }
-function pawTuck(pose) { return pose === "curl" ? 6 : 0; }
-function pawTuckY(pose) { return pose === "curl" ? 2 : 0; }
+function pawTuck(pose) {
+    if (pose === "curl") return 6;
+    if (pose === "loaf") return 4;   // paws tucked under the loaf
+    if (pose === "side") return -7;  // paws splayed out while flopped
+    return 0;
+}
+function pawTuckY(pose) {
+    if (pose === "curl") return 2;
+    if (pose === "loaf") return 1;
+    return 0;
+}
 function tailRest(pose, petting) {
     if (pose === "curl") return 19;
+    if (pose === "loaf") return 10;  // wrapped around the toes
+    if (pose === "side") return -6;  // stretched out along the floor
     if (petting) return 4;
     return 0;
 }
-function scarfTipRest(pose) { return pose === "curl" ? 15 : 0; }
+function scarfTipRest(pose) {
+    if (pose === "curl") return 15;
+    if (pose === "loaf") return 8;
+    return 0;
+}
+
+// --- grooming ----------------------------------------------------------------
+// One forepaw (side 1) raises to the face while the other stays planted; a
+// small dip of the head marks each lap of the lick. The raised target is a
+// smoothed pose value (so it blends in and stays put under reduced motion),
+// while the licking oscillation is phase-driven and completely silent when
+// not animated.
+function pawReach(pose, side) { return pose === "groom" && side === 1 ? 9 : 0; }
+function pawRaise(pose, side) { return pose === "groom" && side === 1 ? 22 : 0; }
+function lickDip(phase, active) {
+    if (!active) return 0;
+    return 2.5 * bump(phase, 0.22, 0.16) + 2.5 * bump(phase, 0.72, 0.16);
+}
+
+// --- stalking crouch -----------------------------------------------------------
+// A tiny weight-shift wiggle while she lines up the pounce — restrained, so
+// it reads as coiled readiness rather than a shake.
+function crouchWiggle(phase, active) {
+    if (!active) return 0;
+    return wave(phase, 0.25) * 1.3;
+}
 
 // --- breathing ----------------------------------------------------------------
 // In settle the amplitude is barely visible; while sleeping it is slower and

@@ -33,6 +33,8 @@ Item {
     readonly property bool stretching: pose === "stretch"
     readonly property bool dancing: pose === "dance"
     readonly property bool hopping: pose === "hop"
+    readonly property bool grooming: pose === "groom"
+    readonly property bool crouching: pose === "crouch"
 
     Behavior on gaze { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
     Behavior on tiltExtra { enabled: rig.animated; NumberAnimation { duration: 360; easing.type: Easing.InOutSine } }
@@ -40,8 +42,8 @@ Item {
     // One cycle clock for all rhythmic motion, tempo per movement kind.
     NumberAnimation on phase {
         from: 0; to: 1; loops: Animation.Infinite
-        duration: rig.dancing ? 760 : rig.hopping ? 1150 : 820
-        running: rig.animated && (rig.moving || rig.hopping || rig.dancing)
+        duration: rig.dancing ? 760 : rig.hopping ? 1150 : rig.crouching ? 900 : 820
+        running: rig.animated && (rig.moving || rig.hopping || rig.dancing || rig.grooming || rig.crouching)
         onStopped: rig.phase = 0
     }
     // Breathing: shallow and unhurried awake, slower and deeper asleep.
@@ -80,16 +82,27 @@ Item {
     Behavior on tuckY { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutCubic } }
     Behavior on scarfRest { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
 
+    // Grooming: one forepaw rises toward the face as a smoothed pose target
+    // (it blends in, holds, and blends back out; static under reduced motion).
+    property real pawLift: Motion.pawRaise(pose, 1)
+    property real pawLean: Motion.pawReach(pose, 1)
+    Behavior on pawLift { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutCubic } }
+    Behavior on pawLean { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutCubic } }
+
     // Rhythmic values (analytic; zero unless moving/dancing/hopping + animated).
     readonly property bool walkActive: animated && moving
     readonly property bool danceActive: animated && dancing
     readonly property bool hopActive: animated && hopping
+    readonly property bool groomActive: animated && grooming
+    readonly property bool crouchActive: animated && crouching
     readonly property real gaitLift: Motion.bodyLift(phase, walkActive)
     readonly property real headSteady: Motion.headLift(phase, walkActive)
     readonly property real gaitX: Motion.danceSway(phase, danceActive) * 2.2
     readonly property real bob: Motion.danceBounce(phase, danceActive)
     readonly property real hopJ: Motion.hopJump(phase, hopActive)
     readonly property real hopC: Motion.hopCrouch(phase, hopActive)
+    readonly property real lick: Motion.lickDip(phase, groomActive)
+    readonly property real wiggle: Motion.crouchWiggle(phase, crouchActive)
     readonly property real airTime: hopJ + bob   // anything airborne shares this
     readonly property real earGait: Motion.earGait(phase, walkActive) * direction
     readonly property real earSway: Motion.danceSway(phase, danceActive)
@@ -159,19 +172,22 @@ Item {
                 Scale { origin.x: 75; origin.y: 123.5
                     xScale: rig.torsoSpread
                     yScale: rig.torsoSquash * Motion.breathTorsoScale(rig.breath) * (1 - rig.hopC * 0.008) },
-                Translate { x: rig.gaitX; y: rig.bodyDrop + rig.gaitLift + rig.hopJ + rig.hopC + rig.bob + Motion.breathTorsoY(rig.breath) }
+                Translate { x: rig.gaitX + rig.wiggle; y: rig.bodyDrop + rig.gaitLift + rig.hopJ + rig.hopC + rig.bob + Motion.breathTorsoY(rig.breath) }
             ]
         }
         Image {
             anchors.fill: parent; source: "../images/rig/paw-left.svg"
             // Paws stay planted while walking (the body lifts over them),
-            // lift together on hops and dance bounces, tuck in when curled.
+            // lift together on hops and dance bounces, tuck in when curled,
+            // and the left forepaw rises to the face while grooming.
             transform: Translate {
                 x: Motion.pawSwingX(rig.phase, rig.walkActive, 1, rig.direction)
                     + rig.tuck + rig.direction * 3 * rig.earSway
                     + rig.direction * 4 * Motion.danceTap(rig.phase, rig.danceActive, 1)
+                    + rig.pawLean
                 y: Motion.pawSwingY(rig.phase, rig.walkActive, 1)
                     + rig.tuckY + rig.airTime - 3 * Motion.danceTap(rig.phase, rig.danceActive, 1)
+                    - rig.pawLift
             }
         }
         Image {
@@ -194,7 +210,7 @@ Item {
                     angle: headAssembly.tilt
                         + Motion.wave(rig.phase, 0.1) * 1.6 * rig.direction * (rig.walkActive ? 1 : 0)
                         + Motion.danceHeadTilt(rig.phase, rig.danceActive) },
-                Translate { x: rig.gaitX * 0.4; y: headAssembly.drop + rig.headSteady + rig.airTime + Motion.breathHeadY(rig.breath) }
+                Translate { x: rig.gaitX * 0.4; y: headAssembly.drop + rig.headSteady + rig.airTime + rig.lick + Motion.breathHeadY(rig.breath) }
             ]
             property real drop: rig.headDrop + rig.hopC * 0.6
             property real tilt: rig.lean + rig.tiltExtra + Motion.gazeTilt(rig.gaze)

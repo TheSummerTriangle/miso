@@ -248,6 +248,25 @@ def main():
                            for px in range(0, base.width(), 7))
                 if same:
                     fails.append(f'rig/head-{name}: identical to its base face')
+    # Props share the single-source flat-fill aesthetic and Qt's SVG subset;
+    # every prop (including the v0.9.4 lifestyle props) must parse, paint,
+    # stay inside its own canvas and avoid banned features.
+    props = sorted(IMAGES.glob('prop-*.svg'))
+    assert len(props) >= 13, f'prop inventory unexpectedly small: {len(props)}'
+    for path in props:
+        text = path.read_text(encoding='utf-8')
+        for token in BANNED:
+            if token in text:
+                fails.append(f'{path.name}: unsupported SVG feature {token!r}')
+        img = render(path)
+        if img is None:
+            fails.append(f'{path.name}: QtSvg could not render')
+            continue
+        painted = sum(1 for py in range(0, img.height(), 4)
+                      for px in range(0, img.width(), 4)
+                      if img.pixelColor(px, py).alpha() > 8)
+        if painted == 0:
+            fails.append(f'{path.name}: prop paints nothing')
     styles_ok(fails)
     import build_rig as br
     if fails:

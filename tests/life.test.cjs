@@ -14,7 +14,7 @@ for (const event of ctx.events) {
       assert.ok(beat.seconds>0 && beat.seconds<120);
       assert.ok(image(beat.face));
       assert.ok(!beat.prop || image('prop-'+beat.prop));
-      assert.ok(['walk','hop','peek','stretch','rest','sit','curl','dance'].includes(beat.action));
+      assert.ok(['walk','hop','peek','stretch','rest','sit','curl','dance','groom','crouch','loaf','side'].includes(beat.action));
     }
   }
 }

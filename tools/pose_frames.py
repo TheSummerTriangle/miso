@@ -38,11 +38,13 @@ def bump(p, center, width):
 def head_drop(pose, petting=False):
     if petting:
         return 3
-    return {'curl': 20, 'sit': 8, 'stretch': 15}.get(pose, 0)
+    return {'curl': 20, 'sit': 8, 'stretch': 15, 'groom': 10,
+            'crouch': 3, 'loaf': 6, 'side': 13}.get(pose, 0)
 
 
 def body_drop(pose):
-    return {'curl': 13, 'sit': 4, 'stretch': 9}.get(pose, 0)
+    return {'curl': 13, 'sit': 4, 'stretch': 9, 'crouch': 5,
+            'loaf': 8, 'side': 10}.get(pose, 0)
 
 
 def lean(pose, petting=False, moving=False, direction=1):
@@ -52,6 +54,12 @@ def lean(pose, petting=False, moving=False, direction=1):
         return -12
     if pose == 'peek':
         return 8
+    if pose == 'groom':
+        return 7
+    if pose == 'crouch':
+        return -5
+    if pose == 'side':
+        return 14
     if petting:
         return -2
     if moving:
@@ -60,31 +68,53 @@ def lean(pose, petting=False, moving=False, direction=1):
 
 
 def torso_spread(pose):
-    return {'curl': 1.15, 'stretch': 1.12}.get(pose, 1)
+    return {'curl': 1.15, 'stretch': 1.12, 'crouch': 1.06,
+            'loaf': 1.1, 'side': 1.22}.get(pose, 1)
 
 
 def torso_squash(pose):
-    return {'curl': 0.72, 'stretch': 0.82}.get(pose, 1)
+    return {'curl': 0.72, 'stretch': 0.82, 'crouch': 0.9,
+            'loaf': 0.85, 'side': 0.74}.get(pose, 1)
 
 
 def paw_tuck(pose):
-    return 6 if pose == 'curl' else 0
+    return {'curl': 6, 'loaf': 4, 'side': -7}.get(pose, 0)
 
 
 def paw_tuck_y(pose):
-    return 2 if pose == 'curl' else 0
+    return {'curl': 2, 'loaf': 1}.get(pose, 0)
 
 
 def tail_rest(pose, petting=False):
     if pose == 'curl':
         return 19
+    if pose == 'loaf':
+        return 10
+    if pose == 'side':
+        return -6
     if petting:
         return 4
     return 0
 
 
 def scarf_rest(pose):
-    return 15 if pose == 'curl' else 0
+    return {'curl': 15, 'loaf': 8}.get(pose, 0)
+
+
+def paw_reach(pose, side):
+    return 9 if pose == 'groom' and side == 1 else 0.0
+
+
+def paw_raise(pose, side):
+    return 22 if pose == 'groom' and side == 1 else 0.0
+
+
+def lick_dip(phase, active):
+    return (2.5 * bump(phase, 0.22, 0.16) + 2.5 * bump(phase, 0.72, 0.16)) if active else 0.0
+
+
+def crouch_wiggle(phase, active):
+    return wave(phase, 0.25) * 1.3 if active else 0.0
 
 
 def body_lift(phase, active):
@@ -159,7 +189,7 @@ def ear_angle(gait, sway, breath, flick, flick_side, sign, petting=False):
 
 def frame(name, pose, face, phase=0.0, walk=False, dance=False, hop=False,
           breath=0.0, wag=0.0, direction=1, petting=False, flick=0.0,
-          flick_side=1):
+          flick_side=1, groom=False, crouch=False):
     """Compute the QML transform ops for one sampled rig frame."""
     lift = body_lift(phase, walk)
     hlift = head_lift(phase, walk)
@@ -173,6 +203,8 @@ def frame(name, pose, face, phase=0.0, walk=False, dance=False, hop=False,
     tap_r = dance_tap(phase, dance, -1)
     eg = ear_gait(phase, walk) * direction
     ebr = breath * 1.1
+    lick = lick_dip(phase, groom)
+    wig = crouch_wiggle(phase, crouch)
     drop = head_drop(pose, petting) + c * 0.6
     return dict(
         name=name, pose=pose, face=face,
@@ -182,11 +214,11 @@ def frame(name, pose, face, phase=0.0, walk=False, dance=False, hop=False,
                *TAIL_PIVOT)],
         torso=[('scale', torso_spread(pose),
                 torso_squash(pose) * (1 + breath * 0.010) * (1 - c * 0.008), *TORSO_PIVOT),
-               ('translate', gx, body_drop(pose) + lift + j + c + bob - breath * 0.8)],
+               ('translate', gx + wig, body_drop(pose) + lift + j + c + bob - breath * 0.8)],
         pawL=[('translate',
                paw_swing_x(phase, walk, 1, direction) + paw_tuck(pose)
-               + direction * 3 * sway + direction * 4 * tap_l,
-               paw_swing_y(phase, walk, 1) + paw_tuck_y(pose) + air - 3 * tap_l)],
+               + direction * 3 * sway + direction * 4 * tap_l + paw_reach(pose, 1),
+               paw_swing_y(phase, walk, 1) + paw_tuck_y(pose) + air - 3 * tap_l - paw_raise(pose, 1))],
         pawR=[('translate',
                paw_swing_x(phase, walk, -1, direction) - paw_tuck(pose)
                - direction * 3 * sway + direction * 4 * tap_r,
@@ -194,7 +226,7 @@ def frame(name, pose, face, phase=0.0, walk=False, dance=False, hop=False,
         head=[('rotate', lean(pose, petting, walk, direction)
                + (wave(phase, 0.1) * 1.6 * direction if walk else 0.0)
                + dance_head(phase, dance), *HEAD_PIVOT),
-              ('translate', gx * 0.4, drop + hlift + air - breath * 1.5)],
+              ('translate', gx * 0.4, drop + hlift + air + lick - breath * 1.5)],
         earL=[('rotate', ear_angle(eg, sway, ebr, flick, flick_side, -1, petting), *EAR_L_PIVOT)],
         earR=[('rotate', ear_angle(eg, sway, ebr, flick, flick_side, 1, petting), *EAR_R_PIVOT)],
         tip_extra=[('rotate', scarf_rest(pose) + wag * 0.4 + breath * 0.6
@@ -214,6 +246,10 @@ FRAMES = [
     frame('Dancing', 'dance', 'happy', phase=0.375, dance=True, wag=4),
     frame('Petting', 'rest', 'happy', wag=7, petting=True),
     frame('Ear-twitch', 'curl', 'sleep', breath=1.4, flick=1.0, flick_side=1),
+    frame('Grooming', 'groom', 'content', phase=0.22, groom=True, wag=3),
+    frame('Crouching', 'crouch', 'curious', phase=0.4, crouch=True, wag=-3),
+    frame('Loafing', 'loaf', 'sleepy', breath=1.2, wag=0),
+    frame('Lounging', 'side', 'sleep', breath=1.4),
 ]
 
 # Layer paint order mirrors the MisoRig.qml item order (ears ride with and

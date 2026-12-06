@@ -98,10 +98,14 @@ Item {
         let now = Date.now()
         let owned = ownedTreasures()
         let ctx = (typeof awareness === "undefined" || !awareness) ? null : awareness.snapshot()
-        let choice = Life.choose(Math.random, new Date().getHours(), temperament, settings.lastRare, now, activity, owned, ctx, settings.musicTaste)
+        let choice = Life.choose(Math.random, new Date().getHours(), temperament, settings.lastRare, now, activity, owned, ctx, settings.musicTaste, settings.recent)
         activity = choice.id
         sequence = Life.story(activity, Math.random)
         beatIndex = -1
+        // Her own bounded activity history (id:time, last 24 h) feeds the
+        // cooldown and repetition-prevention side of selection. It stores
+        // only her own activity ids — nothing about the user.
+        settings.recent = Life.recordRecent(settings.recent, choice.id, now)
         recordTreasureUse(activity)
         settings.activities = settings.activities + 1
         let old = settings.discoveries
@@ -155,10 +159,26 @@ Item {
         if (motion === "walk") { motion = "rest"; expression = "idle"; activityTitle = "Watching the world" }
         routine.interval = 6000; routine.restart()
     }
+    // A story interrupted before its final beat must not leave props or a
+    // funny pose behind: everything returns to a plain settle. Story endings
+    // themselves always finish on an empty-prop beat, so a completed activity
+    // puts its things away on its own.
+    function clearStory() {
+        sequence = []
+        beatIndex = -1
+        propName = ""
+        if (motion !== "walk") motion = "rest"
+    }
     function petMiso() {
         if (!ready) return
         settings.pets = settings.pets + 1
-        if (sleeping) { blinking=false; blinkHalf=false; sequence=[]; motion="rest"; propName=""; activity="idle"; expression="idle"; expressionOverride=""; expressionPending=""; revertPending=false; activityTitle="Just woke up"; routine.interval=12000; routine.restart() }
+        if (sleeping) {
+            blinking=false; blinkHalf=false
+            clearStory()
+            expression="idle"; expressionOverride=""; expressionPending=""; revertPending=false
+            activity="idle"; activityTitle="Just woke up"
+            routine.interval=12000; routine.restart()
+        }
         showingHeart=true
         heartTimer.restart()
         // She recognises being petted: shortly after the heart she settles

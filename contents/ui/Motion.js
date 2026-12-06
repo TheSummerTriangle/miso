@@ -179,3 +179,144 @@ function blinkHold(random) { return 120 + random() * 80; }
 function blinkPlan(random) {
     return { hold: blinkHold(random), doubles: random() < 0.22 ? 2 : 1 };
 }
+
+// --- expressions --------------------------------------------------------------
+// The eight expressions Miso can wear, as pure data: a resting lid depth
+// (mirrored by tools/build_rig.py's FACE_FORM), a blink-tempo factor, a gaze
+// responsiveness and an ear-posture lean (degrees, outward-positive in
+// earAngle's sign convention). Face artwork itself stays in the rig layers.
+var EXPRESSIONS = {
+    idle:         { blinkGap: 1.00, gaze: 1.0, ear: 0.0 },
+    content:      { blinkGap: 1.25, gaze: 0.7, ear: 1.0 },
+    curious:      { blinkGap: 0.90, gaze: 1.2, ear: -1.5 },
+    playful:      { blinkGap: 0.90, gaze: 1.1, ear: -0.5 },
+    sleepy:       { blinkGap: 0.70, gaze: 0.5, ear: 1.5 },
+    affectionate: { blinkGap: 1.10, gaze: 0.4, ear: 2.2 },
+    surprised:    { blinkGap: 1.30, gaze: 1.3, ear: 2.5 },
+    annoyed:      { blinkGap: 1.15, gaze: 0.6, ear: 3.2 }
+};
+function isExpression(name) { return !!EXPRESSIONS[name]; }
+function expressionEar(name, sign) {
+    var e = EXPRESSIONS[name] ? EXPRESSIONS[name].ear : 0;
+    if (e < -4) e = -4; if (e > 4) e = 4;
+    return e * sign;
+}
+function expressionBlinkGap(name) { return EXPRESSIONS[name] ? EXPRESSIONS[name].blinkGap : 1; }
+function expressionGaze(name) { return EXPRESSIONS[name] ? EXPRESSIONS[name].gaze : 1; }
+
+// Personality shapes how often and how strongly each expression surfaces —
+// a bounded multiplier, never a script. Same gentle band as Life.js factors.
+var TEMPERAMENT_EXPR = {
+    Curious:     { curious: 1.3, playful: 1.2, surprised: 1.1, sleepy: 0.7, content: 0.9, affectionate: 0.95 },
+    Cozy:        { content: 1.3, affectionate: 1.25, sleepy: 1.25, curious: 0.85, playful: 0.85, surprised: 0.8, annoyed: 0.9 },
+    Adventurous: { playful: 1.3, curious: 1.15, surprised: 1.2, sleepy: 0.65, content: 0.85, affectionate: 0.9, annoyed: 1.1 }
+};
+function expressionGain(temperament, name) {
+    var table = TEMPERAMENT_EXPR[temperament];
+    var f = table && table[name] ? table[name] : 1;
+    if (f < 0.6) f = 0.6; if (f > 1.4) f = 1.4;
+    return f;
+}
+
+// --- slow blinks (comfortable moments; random source injected) ---------------
+// A three-stage lid travel (open -> half -> shut -> open) that reads as a
+// gentle affectionate blink, used while petting, nuzzling or zoning out.
+var SLOW_HALF_MIN = 170, SLOW_HALF_MAX = 320, SLOW_HOLD_MIN = 230, SLOW_HOLD_MAX = 430, SLOW_OPEN_MIN = 240, SLOW_OPEN_MAX = 420;
+function slowBlinkPlan(random) {
+    return {
+        half: SLOW_HALF_MIN + random() * (SLOW_HALF_MAX - SLOW_HALF_MIN),
+        hold: SLOW_HOLD_MIN + random() * (SLOW_HOLD_MAX - SLOW_HOLD_MIN),
+        open: SLOW_OPEN_MIN + random() * (SLOW_OPEN_MAX - SLOW_OPEN_MIN)
+    };
+}
+function slowBlinkChance(interacting, pettedRecently, name) {
+    var base = 0.12;
+    if (interacting) base += 0.2;
+    if (pettedRecently) base += 0.25;
+    if (name === "content" || name === "affectionate") base += 0.15;
+    if (name === "sleepy") base += 0.25;
+    return base > 0.7 ? 0.7 : base;
+}
+
+// --- restrained gaze ----------------------------------------------------------
+// She glances at nearby cursor movement now and then, never tracks it, and
+// disengages on her own after a short hold. All bounds live here so the QML
+// wiring can't accidentally turn them into a stare.
+var GAZE_MAX = 1;
+var GAZE_COOLDOWN_MIN = 9000, GAZE_COOLDOWN_MAX = 24000;
+var GAZE_HOLD_MIN = 900, GAZE_HOLD_MAX = 2200;
+var GAZE_ENGAGE_CHANCE = 0.45;
+var GAZE_FACES = { idle: 1, curious: 1, content: 1, playful: 1, surprised: 1, annoyed: 1 };
+function gazePlan(random, opts) {
+    if (!opts || opts.reduced || opts.sleeping || opts.walking) return null;
+    var gain = opts.gain ? opts.gain : 1;
+    var chance = GAZE_ENGAGE_CHANCE * (opts.near ? 1.35 : 1) * gain;
+    if (chance > 0.7) chance = 0.7;
+    if (random() > chance) return null;
+    var target;
+    if (opts.near && opts.side) target = (opts.side > 0 ? 1 : -1) * (0.5 + random() * 0.5);
+    else target = (random() < 0.5 ? -1 : 1) * (0.35 + random() * 0.45);
+    if (target > GAZE_MAX) target = GAZE_MAX; if (target < -GAZE_MAX) target = -GAZE_MAX;
+    return {
+        target: target,
+        hold: GAZE_HOLD_MIN + random() * (GAZE_HOLD_MAX - GAZE_HOLD_MIN),
+        next: GAZE_COOLDOWN_MIN + random() * (GAZE_COOLDOWN_MAX - GAZE_COOLDOWN_MIN)
+    };
+}
+function gazeTilt(gaze) { return gaze * 2.2; }
+function gazeFace(name, gaze) {
+    if (!GAZE_FACES[name] || gaze > -0.35 && gaze < 0.35) return name;
+    return name + (gaze < 0 ? "-glL" : "-glR");
+}
+
+// --- autonomous microbehaviors -------------------------------------------------
+// Small, infrequent and gated: quiet periods are the default. Every kind is
+// supported by the existing rig (tiltExtra, earTwitch flicks, pose stretch,
+// expression lids) — nothing new is animated for them.
+var MICRO_COOLDOWN_MIN = 26000, MICRO_COOLDOWN_MAX = 75000;
+var MICRO_TILT_MIN = 5, MICRO_TILT_MAX = 8, MICRO_TILT_MS = [1300, 2500];
+function microCooldown(random, gain) {
+    var g = gain && gain > 0.6 ? gain : 1;
+    var ms = MICRO_COOLDOWN_MIN + random() * (MICRO_COOLDOWN_MAX - MICRO_COOLDOWN_MIN);
+    ms /= g;
+    if (ms < 20000) ms = 20000;
+    if (ms > 95000) ms = 95000;
+    return ms;
+}
+function microPlan(random, opts) {
+    if (!opts || opts.reduced || opts.sleeping || opts.menuOpen) return null;
+    if (random() < 0.4) return null;   // she usually just rests
+    var gain = function (name) { return expressionGain(opts.temperament, name); };
+    var weights = [
+        ["tilt", 10 * gain("curious"), !opts.walking && !opts.hasProp],
+        ["flick", 8, !opts.walking],
+        ["slowblink", 8 * (opts.interacting ? 1.5 : 1), !opts.walking],
+        ["stretch", 6, !opts.walking && !opts.hasProp && opts.pose === "rest"],
+        ["daydream", 7 * gain("sleepy") * (opts.night ? 1.4 : 1), !opts.walking && !opts.hasProp && opts.pose !== "stretch"],
+        ["nuzzle", opts.pettedRecently ? 12 : 0, !opts.walking]
+    ];
+    var total = 0, i;
+    for (i = 0; i < weights.length; i++) if (weights[i][2]) total += weights[i][1];
+    if (total <= 0) return null;
+    var r = random() * total, kind = null;
+    for (i = 0; i < weights.length; i++) {
+        if (!weights[i][2]) continue;
+        r -= weights[i][1];
+        if (r < 0) { kind = weights[i][0]; break; }
+    }
+    if (!kind) return null;
+    var plan = { kind: kind, ms: 0, side: random() < 0.5 ? -1 : 1, angle: 0 };
+    if (kind === "tilt") {
+        plan.angle = MICRO_TILT_MIN + random() * (MICRO_TILT_MAX - MICRO_TILT_MIN);
+        plan.ms = MICRO_TILT_MS[0] + random() * (MICRO_TILT_MS[1] - MICRO_TILT_MS[0]);
+    } else if (kind === "stretch") {
+        plan.ms = 2800 + random() * 1400;
+    } else if (kind === "daydream") {
+        plan.ms = 2600 + random() * 1900;
+    } else if (kind === "flick") {
+        plan.ms = 0;
+    } else if (kind === "nuzzle") {
+        plan.ms = 3500 + random() * 2500;
+    }
+    return plan;
+}

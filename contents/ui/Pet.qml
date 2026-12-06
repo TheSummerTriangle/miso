@@ -29,7 +29,21 @@ Item {
     property bool reducedMotion: settings ? settings.reducedMotion : false
     readonly property bool walking: motion === "walk"
     readonly property bool roamBlocked: sleeping || hasProp || journalOpen || treasurePanelOpen || showingHeart || interacting || walking || motion === "dance" || roamingActive || reducedMotion
-    readonly property string faceSource: showingHeart ? "happy" : blinking && !sleeping ? "blink" : expression
+    // Expression personality: a microbehaviour can wear a face for a while,
+    // and every face swap lands at a blink boundary so it blends, never snaps.
+    property string expressionOverride: ""
+    property string expressionPending: ""
+    property bool revertPending: false
+    readonly property string baseFace: expressionOverride !== "" ? expressionOverride : expression
+    // The half-lid blend stage exists only for these resting-face expressions.
+    readonly property bool blinkHalfOk: ["idle","curious","content","playful","sleepy","surprised","annoyed"].indexOf(baseFace) >= 0
+    // Restrained gaze (-1..1) and which side the cursor was last seen on.
+    property real gaze: 0
+    property real cursorSide: 0
+    property real lastPetAt: 0
+    readonly property string faceSource: showingHeart ? "happy"
+        : blinking && !sleeping ? (blinkHalf && blinkHalfOk ? baseFace + "-half" : "blink")
+        : Motion.gazeFace(baseFace, gaze)
     readonly property real spriteWidth: Math.min(260, width * 0.64, height * 0.70)
     readonly property bool sleeping: expression === "sleep"
     readonly property bool hasProp: propName !== ""
@@ -104,7 +118,10 @@ Item {
         beatIndex++
         if (beatIndex >= sequence.length) { sequence=[]; nextActivity(); return }
         let b=sequence[beatIndex]
-        activityTitle=b.title; blinking=false; expression=b.face; propName=b.prop; motion=b.action
+        activityTitle=b.title; blinking=false; blinkHalf=false
+        // Story beats outrank microbehaviour expressions.
+        expressionOverride=""; expressionPending=""; revertPending=false
+        expression=b.face; propName=b.prop; motion=b.action
         claimReward(b, Date.now())
         // Musical taste is kept only when the activity actually finishes, like
         // treasure rewards. It stores only her own bounded activity counts.
@@ -141,29 +158,75 @@ Item {
     function petMiso() {
         if (!ready) return
         settings.pets = settings.pets + 1
-        if (sleeping) { blinking=false; sequence=[]; motion="rest"; propName=""; activity="idle"; expression="idle"; activityTitle="Just woke up"; routine.interval=12000; routine.restart() }
+        if (sleeping) { blinking=false; blinkHalf=false; sequence=[]; motion="rest"; propName=""; activity="idle"; expression="idle"; expressionOverride=""; expressionPending=""; revertPending=false; activityTitle="Just woke up"; routine.interval=12000; routine.restart() }
         showingHeart=true
         heartTimer.restart()
+        // She recognises being petted: shortly after the heart she settles
+        // into a content face, worn until the moment passes.
+        pet.lastPetAt = Date.now()
+        if (!pet.reducedMotion) {
+            pet.expressionPending = "content"
+            petContentRevert.restart()
+        }
     }
+    Timer { id: heartTimer; interval: 1800; onTriggered: pet.showingHeart=false }
+    Timer { id: petContentRevert; interval: 7000; onTriggered: { if (pet.expressionPending === "content" || pet.expressionOverride === "content") pet.revertPending = true } }
     Timer { id: routine; interval: 5000; repeat: false; running: false; onTriggered: if(pet.visible) pet.tick() }
     onVisibleChanged: { if(ready) { if(visible) routine.restart(); else routine.stop() } }
-    Timer { id: heartTimer; interval: 1800; onTriggered: pet.showingHeart=false }
     // Natural, irregular blinking: gaps jitter between ~2.4 and ~6.6 s with
     // the occasional quick follow-up, holds vary, and about one blink in five
-    // arrives as a double blink. The randomness is purely visual (Math.random
-    // only reaches Motion's blink scheduler here) — it never touches Life.js,
-    // settings or roaming, so deterministic tests are unaffected.
+    // arrives as a double blink. Comfortable moments (petting, content, a
+    // daydream) occasionally bloom into a three-stage slow blink: half-lid,
+    // gently shut, half-lid on the way open. The randomness is purely visual
+    // (Math.random only reaches Motion's blink scheduler here) — it never
+    // touches Life.js, settings or roaming, so deterministic tests unaffected.
     property int pendingDoubles: 1
     property bool doubleNext: false
+    property bool blinkHalf: false
+    property int blinkPhase: 0   // 0 open, 1 half-in, 2 shut, 3 half-out
+    property bool slowNext: false
+    property int slowHoldMs: 300
+    property int slowOpenMs: 320
+    function commitExpression() {
+        // Face swaps blend at blink boundaries rather than snapping mid-stare.
+        if (pet.expressionPending !== "") { pet.expressionOverride = pet.expressionPending; pet.expressionPending = "" }
+        else if (pet.revertPending) { pet.expressionOverride = ""; pet.revertPending = false }
+    }
     function beginBlink() {
+        commitExpression()
         let plan = Motion.blinkPlan(Math.random)
         pet.pendingDoubles = plan.doubles
         pet.doubleNext = false
+        let pettedRecently = Date.now() - pet.lastPetAt < 25000
+        if (!pet.reducedMotion && Math.random() < Motion.slowBlinkChance(pet.interacting, pettedRecently, pet.baseFace)) {
+            let slow = Motion.slowBlinkPlan(Math.random)
+            pet.slowHoldMs = slow.hold
+            pet.slowOpenMs = slow.open
+            pet.slowNext = true
+            pet.blinkPhase = 1
+            pet.blinkHalf = true
+            pet.blinking = true
+            blinkStage.interval = slow.half
+            blinkStage.restart()
+            return
+        }
         blinkEnd.interval = plan.hold
         pet.blinking = true
         blinkEnd.restart()
     }
     function endBlink() {
+        if (pet.slowNext) {
+            pet.slowNext = false
+            pet.pendingDoubles = 1
+            pet.doubleNext = false
+            pet.blinkPhase = 3
+            pet.blinkHalf = true
+            blinkStage.interval = pet.slowOpenMs
+            blinkStage.restart()
+            return
+        }
+        pet.blinkPhase = 0
+        pet.blinkHalf = false
         if (pet.pendingDoubles > 1 && !pet.walking && !pet.showingHeart && !pet.reducedMotion) {
             pet.pendingDoubles = 1
             pet.doubleNext = true   // second blink keeps its own short hold
@@ -173,7 +236,7 @@ Item {
         }
         pet.pendingDoubles = 1
         pet.doubleNext = false
-        blinkStart.interval = Motion.blinkGap(Math.random)
+        blinkStart.interval = Motion.blinkGap(Math.random) * Motion.expressionBlinkGap(pet.baseFace)
         blinkStart.restart()
     }
     Timer { id: blinkStart; interval: 2600; repeat: false
@@ -183,6 +246,7 @@ Item {
                 blinkStart.interval = Motion.blinkGap(Math.random); blinkStart.restart()
             } else if (pet.doubleNext) {
                 pet.doubleNext = false
+                commitExpression()
                 blinkEnd.interval = Motion.blinkHold(Math.random)
                 pet.blinking = true
                 blinkEnd.restart()
@@ -190,6 +254,96 @@ Item {
         }
     }
     Timer { id: blinkEnd; interval: 150; onTriggered: { pet.blinking = false; pet.endBlink() } }
+    Timer { id: blinkStage
+        interval: 260
+        onTriggered: {
+            if (pet.blinkPhase === 1) {
+                pet.blinkPhase = 2
+                pet.blinkHalf = false
+                blinkEnd.interval = pet.slowHoldMs
+                blinkEnd.restart()
+            } else if (pet.blinkPhase === 3) {
+                pet.blinkPhase = 0
+                pet.blinkHalf = false
+                pet.blinking = false
+                pet.endBlink()
+            }
+        }
+    }
+    // Restrained gaze: she glances at the cursor now and then, holds briefly
+    // and disengages on her own — never tracks it continuously. Bounds and
+    // cooldowns live in Motion.gazePlan; this only schedules the moments.
+    Timer { id: gazeTimer; interval: 9000; repeat: false
+        running: pet.visible && !pet.reducedMotion
+        onTriggered: {
+            let plan = Motion.gazePlan(Math.random, {
+                reduced: pet.reducedMotion, sleeping: pet.sleeping,
+                walking: pet.walking || pet.roamingActive,
+                near: pet.interacting, side: pet.cursorSide,
+                gain: Motion.expressionGaze(pet.baseFace)
+            })
+            if (!plan) { gazeTimer.interval = 4000; gazeTimer.restart(); return }
+            pet.gaze = plan.target
+            gazeRelease.interval = plan.hold
+            gazeRelease.restart()
+            gazeTimer.interval = plan.next
+            gazeTimer.restart()
+        }
+    }
+    Timer { id: gazeRelease; interval: 1500; onTriggered: pet.gaze = 0 }
+    // Autonomous microbehaviours: small, infrequent, and gated by quiet
+    // periods. Every kind rides existing rig motion — no new animation.
+    property string microKind: ""
+    Timer { id: microTimer; interval: 18000; repeat: false
+        running: pet.visible && !pet.journalOpen && !pet.treasurePanelOpen
+        onTriggered: pet.runMicro()
+    }
+    Timer { id: microRelease; interval: 2000; onTriggered: pet.releaseMicro() }
+    function releaseMicro() {
+        if (pet.microKind === "tilt" || pet.microKind === "nuzzle") rig.tiltExtra = 0
+        else if (pet.microKind === "stretch") { if (pet.motion === "stretch") pet.motion = "rest" }
+        else if (pet.microKind === "daydream") { if (pet.expressionOverride === "sleepy" || pet.expressionPending === "sleepy") pet.revertPending = true }
+        else if (pet.microKind === "content") { if (pet.expressionOverride === "content" || pet.expressionPending === "content") pet.revertPending = true }
+        pet.microKind = ""
+    }
+    function runMicro() {
+        let hour = new Date().getHours()
+        let plan = Motion.microPlan(Math.random, {
+            temperament: pet.temperament,
+            reduced: pet.reducedMotion,
+            sleeping: pet.sleeping,
+            menuOpen: pet.journalOpen || pet.treasurePanelOpen,
+            walking: pet.walking || pet.roamingActive,
+            hasProp: pet.hasProp,
+            pose: pet.motion,
+            interacting: pet.interacting,
+            pettedRecently: Date.now() - pet.lastPetAt < 25000,
+            night: hour >= 22 || hour < 6
+        })
+        microTimer.interval = plan ? Motion.microCooldown(Math.random, 1) : 8000
+        microTimer.restart()
+        if (!plan) return
+        if (plan.kind === "tilt") {
+            rig.tiltExtra = plan.side * plan.angle
+            pet.microKind = "tilt"; microRelease.interval = plan.ms
+        } else if (plan.kind === "flick") {
+            rig.flickEar(plan.side)
+        } else if (plan.kind === "slowblink") {
+            if (!pet.blinking) pet.beginBlink()
+        } else if (plan.kind === "stretch") {
+            if (pet.motion !== "rest") return
+            pet.motion = "stretch"
+            pet.microKind = "stretch"; microRelease.interval = plan.ms
+        } else if (plan.kind === "daydream") {
+            pet.expressionPending = "sleepy"
+            pet.microKind = "daydream"; microRelease.interval = plan.ms
+        } else if (plan.kind === "nuzzle") {
+            pet.expressionPending = "affectionate"
+            rig.tiltExtra = plan.side * 4
+            pet.microKind = "nuzzle"; microRelease.interval = plan.ms
+        }
+        microRelease.restart()
+    }
     Item {
         id: stage
         anchors.fill: parent
@@ -204,15 +358,22 @@ Item {
                 NumberAnimation { id: travel; duration: pet.walking ? 2600 : 350; easing.type: Easing.InOutSine }
             }
             MisoRig {
+                id: rig
                 anchors.fill:parent
                 face:pet.faceSource
+                expression:pet.baseFace
+                gaze:pet.gaze
                 pose:pet.showingHeart ? "rest" : pet.motion
                 direction:pet.facing
                 moving:(pet.walking && travel.running || pet.roamingActive) && !pet.showingHeart
                 animated:pet.visible && stage.visible && !pet.reducedMotion
                 petting:pet.showingHeart
             }
-            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: pet.interacting=true; onExited: pet.interacting=false; onClicked: pet.petMiso() }
+            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                onEntered: pet.interacting=true
+                onExited: { pet.interacting=false; pet.cursorSide=0 }
+                onPositionChanged: function(mouse) { pet.cursorSide = mouse.x > parent.width/2 ? 1 : -1 }
+                onClicked: pet.petMiso() }
             Text { anchors.top: parent.top; anchors.right: parent.right; text: pet.showingHeart ? "♡" : (pet.sleeping ? "z z" : ""); color:"#f5c2e7"; font.pixelSize:Math.max(12,body.width*0.16) }
         }
         Image {

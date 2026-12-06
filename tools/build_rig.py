@@ -241,29 +241,69 @@ def nose():
     ]
 
 
-def eye(cx, cy, kind, gaze=0):
-    """One eye. kind: open | wide | closed-down | closed-up | line."""
+# Eye forms are parameters, not hand-drawn duplicates: one almond with a
+# relaxed lid line, sized so the pupil reads as a soft oval rather than an
+# intense slit. `lid` lowers the upper eyelid over the iris (0 open, 1 shut),
+# which is how resting, sleepy, annoyed and half-blink faces stay perfectly
+# proportional to the open face — the lid is geometry, not a redraw.
+EYE_FORM = {
+    'open':  dict(rx=5.4, ry=5.7, prx=2.3, pry=2.6, hr=1.6, er=0.75),
+    'wide':  dict(rx=5.6, ry=6.0, prx=2.4, pry=2.8, hr=1.65, er=0.8),
+    'big':   dict(rx=5.9, ry=6.5, prx=1.7, pry=2.2, hr=1.5, er=0.8),
+}
+
+# expression -> (eye form, resting lid, mouth)
+FACE_FORM = {
+    'idle':      ('open', 0.06, 'soft'),
+    'curious':   ('wide', 0.0, 'curious'),
+    'content':   ('open', 0.50, 'content'),
+    'playful':   ('wide', 0.10, 'playful'),
+    'sleepy':    ('open', 0.72, 'sleepy'),
+    'surprised': ('big', 0.0, 'surprised'),
+    'annoyed':   ('open', 0.38, 'annoyed'),
+    'affectionate': ('closed-up', 0.0, 'affectionate'),
+}
+
+
+def eye(cx, cy, form, gaze=0, lid=0.0, outer=-1):
+    """One eye. form: open | wide | big | closed-down | closed-up.
+    lid in [0,1] lowers the upper lid over the iris; `outer` is the side the
+    lash tick leans to (-1 left eye, +1 right eye)."""
     out = []
     g = gaze
-    if kind in ('open', 'wide'):
-        rx, ry = (5, 6.3) if kind == 'open' else (5.3, 6.7)
-        prx, pry = (2.2, 3.6) if kind == 'open' else (2.45, 4.05)
-        hr = 1.6 if kind == 'open' else 1.75
-        er = 0.75 if kind == 'open' else 0.9
+    if form in EYE_FORM:
+        f = EYE_FORM[form]
+        rx, ry = f['rx'], f['ry']
         out.append(f'<ellipse cx="{_f(cx+g)}" cy="{_f(cy+0.2)}" rx="{rx}" ry="{ry}" fill="{IRIS}" stroke="{IRIS_EDGE}" stroke-width="1.5"/>')
-        out.append(f'<ellipse cx="{_f(cx+g*1.4)}" cy="{_f(cy+0.5)}" rx="{_f(prx)}" ry="{_f(pry)}" fill="{PUPIL}"/>')
-        out.append(f'<circle cx="{_f(cx+g-1.6)}" cy="{_f(cy-2.5)}" r="{hr}" fill="{EYE_LIGHT}"/>')
-        out.append(f'<circle cx="{_f(cx+g+1.8)}" cy="{_f(cy+2.4)}" r="{_f(er)}" fill="{EYE_LIGHT}" opacity=".85"/>')
-        lid_y = -3.0 if kind == 'open' else -2.2
-        lid_c = cy - (8.6 if kind == 'open' else 9.6)
-        out.append(f'<path d="M{_f(cx-5.4)} {_f(cy+lid_y)} Q{_f(cx)} {_f(lid_c)} {_f(cx+5.4)} {_f(cy+lid_y)}" '
-                   f'fill="none" stroke="{LID}" stroke-width="1.9" stroke-linecap="round"/>')
-    elif kind == 'closed-down':
+        out.append(f'<ellipse cx="{_f(cx+g*1.4)}" cy="{_f(cy+0.5)}" rx="{_f(f["prx"])}" ry="{_f(f["pry"])}" fill="{PUPIL}"/>')
+        out.append(f'<circle cx="{_f(cx+g-1.6)}" cy="{_f(cy-2.5)}" r="{_f(f["hr"])}" fill="{EYE_LIGHT}"/>')
+        out.append(f'<circle cx="{_f(cx+g+1.8)}" cy="{_f(cy+2.4)}" r="{_f(f["er"])}" fill="{EYE_LIGHT}" opacity=".85"/>')
+        # A hint of lower lid keeps the eye almond instead of round.
+        out.append(f'<path d="M{_f(cx-rx*0.62)} {_f(cy+ry+0.9)} Q{_f(cx)} {_f(cy+ry+1.7)} {_f(cx+rx*0.5)} {_f(cy+ry+0.8)}" '
+                   f'fill="none" stroke="{WHISKER}" stroke-width="1.1" stroke-linecap="round" opacity=".35"/>')
+        if lid > 0.03:
+            # The lid is a cream occluder (same fill as the facial marking,
+            # so it seams invisibly) with a domed lower edge and a lid line.
+            lid_y = cy - ry + lid * 2 * ry
+            edge = f'L{_f(cx+rx+1.6)} {_f(lid_y)} Q{_f(cx)} {_f(lid_y-4.2)} {_f(cx-rx-1.6)} {_f(lid_y)} Z'
+            out.append(f'<path d="M{_f(cx-rx-1.6)} {_f(cy-ry-4)} L{_f(cx+rx+1.6)} {_f(cy-ry-4)} {edge}" fill="{CREAM}"/>')
+            out.append(f'<path d="M{_f(cx-rx-1.6)} {_f(lid_y)} Q{_f(cx)} {_f(lid_y-4.2)} {_f(cx+rx+1.6)} {_f(lid_y)}" '
+                       f'fill="none" stroke="{LID}" stroke-width="2" stroke-linecap="round"/>')
+        else:
+            lid_y = cy - 3.0
+            out.append(f'<path d="M{_f(cx-5.4)} {_f(lid_y)} Q{_f(cx)} {_f(cy-8.6)} {_f(cx+5.4)} {_f(lid_y)}" '
+                       f'fill="none" stroke="{LID}" stroke-width="1.9" stroke-linecap="round"/>')
+        # A short lash tick at the outer corner: the lid carries expression.
+        tick = cx + outer * (rx + 2.4)
+        tick_y = (cy - ry + lid * 2 * ry) if lid > 0.03 else cy - 3.4
+        out.append(f'<path d="M{_f(cx+outer*(rx+0.3))} {_f(tick_y+0.4)} L{_f(tick)} {_f(tick_y-1.4)}" '
+                   f'fill="none" stroke="{LID}" stroke-width="1.5" stroke-linecap="round" opacity=".85"/>')
+    elif form == 'closed-down':
         out.append(f'<path d="M{_f(cx-5.6)} {_f(cy-0.4)} Q{_f(cx)} {_f(cy+3.6)} {_f(cx+5.6)} {_f(cy-0.4)}" '
                    f'fill="none" stroke="{LID}" stroke-width="2.5" stroke-linecap="round"/>')
         out.append(f'<path d="M{_f(cx-5.6)} {_f(cy-0.4)} L{_f(cx-7.2)} {_f(cy+0.9)}" '
                    f'fill="none" stroke="{LID}" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>')
-    elif kind == 'closed-up':
+    elif form == 'closed-up':
         out.append(f'<path d="M{_f(cx-6)} {_f(cy+1.6)} Q{_f(cx)} {_f(cy-4.4)} {_f(cx+6)} {_f(cy+1.6)}" '
                    f'fill="none" stroke="{LID}" stroke-width="2.7" stroke-linecap="round"/>')
         out.append(f'<path d="M{_f(cx-6)} {_f(cy+1.6)} L{_f(cx-8)} {_f(cy-0.2)} M{_f(cx+6)} {_f(cy+1.6)} L{_f(cx+8)} {_f(cy-0.2)}" '
@@ -271,26 +311,61 @@ def eye(cx, cy, kind, gaze=0):
     return out
 
 
-def face(kind):
-    """Face-specific elements: eyes + mouth. Shared parts live elsewhere."""
+def mouth(name):
+    """One mouth per face, anchored on the same three points so expressions
+    stay consistent."""
+    if name == 'curious':
+        return [
+            f'<ellipse cx="72" cy="80.6" rx="4.3" ry="3.4" fill="{MOUTH}"/>',
+            f'<ellipse cx="72" cy="81.9" rx="2.6" ry="1.7" fill="{INNEAR}"/>',
+            f'<path d="M72 77.2 L72 78.4" stroke="{MOUTH}" stroke-width="1.8" stroke-linecap="round" fill="none"/>',
+        ]
+    if name == 'sleep':
+        return [f'<path d="M67.5 79 Q72 81.8 76.5 79" fill="none" stroke="{MOUTH}" stroke-width="2.2" stroke-linecap="round"/>']
+    if name in ('happy', 'affectionate'):
+        return [f'<path d="M66 78.6 Q69 82.4 72 79.4 Q75 82.4 78 78.6" fill="none" stroke="{MOUTH}" stroke-width="2.3" stroke-linecap="round"/>']
+    if name == 'content':
+        return [f'<path d="M67.5 78.8 Q72 81.4 76.5 78.8" fill="none" stroke="{MOUTH}" stroke-width="2.2" stroke-linecap="round"/>']
+    if name == 'playful':
+        return [f'<path d="M67.5 79 Q71.5 81.8 76.5 78.2" fill="none" stroke="{MOUTH}" stroke-width="2.2" stroke-linecap="round"/>']
+    if name == 'sleepy':
+        return [f'<path d="M69.5 79.2 Q72 80.6 74.5 79.2" fill="none" stroke="{MOUTH}" stroke-width="2" stroke-linecap="round"/>']
+    if name == 'surprised':
+        return [
+            f'<ellipse cx="72" cy="79.6" rx="3" ry="2.6" fill="{MOUTH}"/>',
+            f'<ellipse cx="72" cy="80.4" rx="1.6" ry="1.2" fill="{INNEAR}" opacity=".8"/>',
+        ]
+    if name == 'annoyed':
+        return [f'<path d="M67.8 80.2 Q72 78.6 76.2 80.2" fill="none" stroke="{MOUTH}" stroke-width="2.2" stroke-linecap="round"/>']
+    # 'soft' — the resting w-mouth, kept identical in shape to v0.9.x
+    return [f'<path d="M66 78.6 Q69 82.2 72 79.3 Q75 82.2 78 78.6" fill="none" stroke="{MOUTH}" stroke-width="2.2" stroke-linecap="round"/>']
+
+
+def face(name, half=False, gaze=0):
+    """Face-specific elements: eyes + mouth, for one expression layer.
+    half=True lowers the lids one blink-stage further (slow-blink staging);
+    gaze shifts the irises (-2.6 left, +2.6 right)."""
     EY = 64
     L, R = 56, 88
-    gaze = {'left': -2.6, 'right': 2.6}.get(kind, 0)
-    kind_ = {'idle': 'open', 'left': 'open', 'right': 'open', 'blink': 'closed-down',
-             'curious': 'wide', 'happy': 'closed-up', 'sleep': 'closed-down'}.get(kind, 'open')
-    out = []
-    out += eye(L, EY, kind_, gaze)
-    out += eye(R, EY, kind_, gaze)
-    if kind == 'curious':
-        out.append(f'<ellipse cx="72" cy="80.6" rx="4.3" ry="3.4" fill="{MOUTH}"/>')
-        out.append(f'<ellipse cx="72" cy="81.9" rx="2.6" ry="1.7" fill="{INNEAR}"/>')
-        out.append(f'<path d="M72 77.2 L72 78.4" stroke="{MOUTH}" stroke-width="1.8" stroke-linecap="round" fill="none"/>')
-    elif kind == 'sleep':
-        out.append(f'<path d="M67.5 79 Q72 81.8 76.5 79" fill="none" stroke="{MOUTH}" stroke-width="2.2" stroke-linecap="round"/>')
-    elif kind == 'happy':
-        out.append(f'<path d="M66 78.6 Q69 82.4 72 79.4 Q75 82.4 78 78.6" fill="none" stroke="{MOUTH}" stroke-width="2.3" stroke-linecap="round"/>')
+    if name in ('idle', 'left', 'right', 'blink', 'curious', 'happy', 'sleep'):
+        form = {'idle': 'open', 'left': 'open', 'right': 'open', 'blink': 'closed-down',
+                'curious': 'wide', 'happy': 'closed-up', 'sleep': 'closed-down'}[name]
+        lid = 0.06 if name == 'idle' else 0.0
+        mouth_name = name if name not in ('left', 'right') else 'soft'
+        gaze = {'left': -2.6, 'right': 2.6}.get(name, gaze)
     else:
-        out.append(f'<path d="M66 78.6 Q69 82.2 72 79.3 Q75 82.2 78 78.6" fill="none" stroke="{MOUTH}" stroke-width="2.2" stroke-linecap="round"/>')
+        form, lid, mouth_name = FACE_FORM[name]
+    if half and form in EYE_FORM:
+        lid = min(0.88, lid + 0.45)
+    out = []
+    if name == 'playful':
+        # A wink: the left eye closed up, the right bright and open.
+        out += eye(L, EY, 'closed-up', 0, 0, -1)
+        out += eye(R, EY, form, gaze, lid, 1)
+    else:
+        out += eye(L, EY, form, gaze if form in EYE_FORM else 0, lid if form in EYE_FORM else 0, -1)
+        out += eye(R, EY, form, gaze if form in EYE_FORM else 0, lid if form in EYE_FORM else 0, 1)
+    out += mouth(mouth_name)
     return out
 
 
@@ -318,10 +393,11 @@ def scarf_tip():
 
 # --- assembly -----------------------------------------------------------------
 
-def head_layer(face_name):
+def head_layer(face_name, half=False, gaze=0):
     # Ears are their own rig layers (they get secondary motion), so the head
     # layer draws without them; the master poses still include both ears.
-    return head_shape() + markings() + blush() + face(face_name) + nose() + whiskers()
+    return (head_shape() + markings() + blush() + face(face_name, half, gaze)
+            + nose() + whiskers())
 
 
 def svg_doc(frags):
@@ -351,7 +427,28 @@ def master(face_name, paw_dy=(0, 0), face_for_eyes=None):
     return frags
 
 
-FACES = ('idle', 'blink', 'curious', 'happy', 'sleep', 'left', 'right')
+# Legacy faces keep their exact names (saved journal/story data). The eight
+# engine expressions reuse idle/curious and add content/playful/sleepy/
+# affectionate/surprised/annoyed; happy, blink, left and right stay as the
+# Life.js story and walking faces.
+FACES = ('idle', 'blink', 'curious', 'happy', 'sleep', 'left', 'right',
+         'content', 'playful', 'sleepy', 'affectionate', 'surprised', 'annoyed')
+
+# Half-lid stages for slow blinks and expression blends (only where the eye
+# is open-based), and gaze-shifted copies for restrained cursor glances (only
+# where the iris is visible enough for a shift to read). All generated from
+# the same eye() geometry — no hand-maintained duplicates.
+HALF_FACES = ('idle', 'curious', 'content', 'playful', 'sleepy', 'surprised', 'annoyed')
+GAZE_FACES = ('idle', 'curious', 'content', 'playful', 'surprised', 'annoyed')
+
+
+def head_variants():
+    """(layer_name, face_name, half, gaze) for every head layer to emit."""
+    yield from ((f, f, False, 0) for f in FACES)
+    yield from ((f + '-half', f, True, 0) for f in HALF_FACES)
+    for f in GAZE_FACES:
+        yield (f + '-glL', f, False, -2.6)
+        yield (f + '-glR', f, False, 2.6)
 
 
 def generate():
@@ -360,8 +457,8 @@ def generate():
                         ('ear-left', ear('left')), ('ear-right', ear('right')),
                         ('scarf', scarf_band()), ('scarf-tip', scarf_tip())):
         write(RIG / (name + '.svg'), frags)
-    for f in FACES:
-        write(RIG / ('head-' + f + '.svg'), head_layer(f))
+    for layer, name, half, gaze in head_variants():
+        write(RIG / ('head-' + layer + '.svg'), head_layer(name, half, gaze))
     for f in FACES:
         write(IMAGES / (f + '.svg'), master(f))
     for d in ('left', 'right'):

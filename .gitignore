@@ -9,3 +9,7 @@ previews/*.png
 previews/animation/
 previews/animation.webm
 previews/animation.html
+
+# dev-only expression gallery (regenerate with tools/expression_gallery.py)
+previews/expressions/
+previews/expression-gallery.html

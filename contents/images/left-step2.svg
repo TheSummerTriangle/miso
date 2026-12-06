@@ -28,16 +28,20 @@
     <path d="M40 66 C40 52 49 45.5 57.5 46.5 C64 47 68.8 50.5 72 54.5 C75.2 50.5 80 47 86.5 46.5 C95 45.5 104 52 104 66 C104 82 90.5 90 72 90 C53.5 90 40 82 40 66 Z" fill="#f5e0dc"/>
     <ellipse cx="44" cy="77" rx="6.8" ry="3.4" fill="#eba0ac" opacity=".5"/>
     <ellipse cx="100" cy="77" rx="6.8" ry="3.4" fill="#eba0ac" opacity=".5"/>
-    <ellipse cx="53.4" cy="64.2" rx="5" ry="6.3" fill="#fab387" stroke="#2a2b3a" stroke-width="1.5"/>
-    <ellipse cx="52.36" cy="64.5" rx="2.2" ry="3.6" fill="#1b1c28"/>
+    <ellipse cx="53.4" cy="64.2" rx="5.4" ry="5.7" fill="#fab387" stroke="#2a2b3a" stroke-width="1.5"/>
+    <ellipse cx="52.36" cy="64.5" rx="2.3" ry="2.6" fill="#1b1c28"/>
     <circle cx="51.8" cy="61.5" r="1.6" fill="#fff8ef"/>
     <circle cx="55.2" cy="66.4" r="0.75" fill="#fff8ef" opacity=".85"/>
+    <path d="M52.65 70.6 Q56 71.4 58.7 70.5" fill="none" stroke="#9399b2" stroke-width="1.1" stroke-linecap="round" opacity=".35"/>
     <path d="M50.6 61 Q56 55.4 61.4 61" fill="none" stroke="#2a2b3a" stroke-width="1.9" stroke-linecap="round"/>
-    <ellipse cx="85.4" cy="64.2" rx="5" ry="6.3" fill="#fab387" stroke="#2a2b3a" stroke-width="1.5"/>
-    <ellipse cx="84.36" cy="64.5" rx="2.2" ry="3.6" fill="#1b1c28"/>
+    <path d="M50.3 61 L48.2 59.2" fill="none" stroke="#2a2b3a" stroke-width="1.5" stroke-linecap="round" opacity=".85"/>
+    <ellipse cx="85.4" cy="64.2" rx="5.4" ry="5.7" fill="#fab387" stroke="#2a2b3a" stroke-width="1.5"/>
+    <ellipse cx="84.36" cy="64.5" rx="2.3" ry="2.6" fill="#1b1c28"/>
     <circle cx="83.8" cy="61.5" r="1.6" fill="#fff8ef"/>
     <circle cx="87.2" cy="66.4" r="0.75" fill="#fff8ef" opacity=".85"/>
+    <path d="M84.65 70.6 Q88 71.4 90.7 70.5" fill="none" stroke="#9399b2" stroke-width="1.1" stroke-linecap="round" opacity=".35"/>
     <path d="M82.6 61 Q88 55.4 93.4 61" fill="none" stroke="#2a2b3a" stroke-width="1.9" stroke-linecap="round"/>
+    <path d="M93.7 61 L95.8 59.2" fill="none" stroke="#2a2b3a" stroke-width="1.5" stroke-linecap="round" opacity=".85"/>
     <path d="M66 78.6 Q69 82.2 72 79.3 Q75 82.2 78 78.6" fill="none" stroke="#4b4e63" stroke-width="2.2" stroke-linecap="round"/>
     <path d="M69 72.5 Q72 71.4 75 72.5 Q75.7 74.9 72 77.2 Q68.3 74.9 69 72.5 Z" fill="#b58391"/>
     <path d="M70.3 72.7 Q72 72 73.7 72.7" fill="none" stroke="#d3a2b0" stroke-width="1" stroke-linecap="round" opacity=".8"/>

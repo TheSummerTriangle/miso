@@ -27,7 +27,8 @@ W, H = 160, 144
 BANNED = ('<filter', '<mask', 'linearGradient', 'radialGradient', 'clipPath',
           '<style', 'class=', 'animate', '<script', 'href=', 'xlink:')
 
-FACE_SET = ('idle', 'blink', 'curious', 'happy', 'sleep', 'left', 'right')
+FACE_SET = ('idle', 'blink', 'curious', 'happy', 'sleep', 'left', 'right',
+            'content', 'playful', 'sleepy', 'affectionate', 'surprised', 'annoyed')
 LAYERS = ('shadow', 'tail', 'torso', 'paw-left', 'paw-right',
           'ear-left', 'ear-right', 'scarf', 'scarf-tip')
 
@@ -100,6 +101,42 @@ EYE_SAMPLES = {
     'sleep': [(56, 66.6, '#2a2b3a', 'sleeping left lid'), (88, 66.6, '#2a2b3a', 'sleeping right lid')],
     'happy': [(56, 63, '#2a2b3a', 'happy left arc'), (88, 63, '#2a2b3a', 'happy right arc')],
     'curious': [(72, 79, '#4b4e63', 'open mouth'), (72, 82, '#eba0ac', 'tongue')],
+    'content': [(53, 60.3, '#f5e0dc', 'content lid covers upper iris'),
+                (56, 63, '#1b1c28', 'content pupil still visible'),
+                (72, 80.2, '#4b4e63', 'content smile')],
+    'playful': [(56, 62.5, '#2a2b3a', 'playful wink arc'),
+                (88, 65, '#1b1c28', 'playful open pupil'),
+                (72, 80.2, '#4b4e63', 'playful grin')],
+    'sleepy': [(56, 61, '#f5e0dc', 'sleepy lid mostly closed'),
+               (56, 68, '#fab387', 'sleepy iris sliver'),
+               (72, 80, '#4b4e63', 'sleepy small mouth')],
+    'affectionate': [(56, 63, '#2a2b3a', 'affectionate left arc'),
+                     (88, 63, '#2a2b3a', 'affectionate right arc'),
+                     (69, 80.8, '#4b4e63', 'affectionate smile')],
+    'surprised': [(56, 64.5, '#1b1c28', 'surprised small round pupil'),
+                  (51.5, 64.5, '#fab387', 'surprised wide iris'),
+                  (72, 77.8, '#4b4e63', 'surprised open mouth')],
+    'annoyed': [(59, 63, '#fab387', 'annoyed narrowed eye still open'),
+                (56, 65, '#1b1c28', 'annoyed pupil'),
+                (72, 79.4, '#4b4e63', 'annoyed flat frown')],
+}
+
+# Expression variants generated from the same eye geometry: half-lid stages
+# must actually cover the upper eye, gaze copies must actually shift pupils.
+HALF_ANATOMY = (56, 58.6, '#f5e0dc', 'half-lid covers the upper eye')
+VARIANT_SAMPLES = {
+    'idle-glL': [(52.4, 64.5, '#1b1c28', 'gaze-left pupil')],
+    'idle-glR': [(59.6, 64.5, '#1b1c28', 'gaze-right pupil')],
+    'curious-glL': [(52.4, 64.5, '#1b1c28', 'curious gaze-left pupil')],
+    'curious-glR': [(59.6, 64.5, '#1b1c28', 'curious gaze-right pupil')],
+    'content-glL': [(52.4, 64.5, '#1b1c28', 'content gaze-left pupil')],
+    'content-glR': [(59.6, 64.5, '#1b1c28', 'content gaze-right pupil')],
+    'surprised-glL': [(52.4, 64.5, '#1b1c28', 'surprised gaze-left pupil')],
+    'surprised-glR': [(59.6, 64.5, '#1b1c28', 'surprised gaze-right pupil')],
+    'annoyed-glL': [(52.4, 64.5, '#1b1c28', 'annoyed gaze-left pupil')],
+    'annoyed-glR': [(59.6, 64.5, '#1b1c28', 'annoyed gaze-right pupil')],
+    'playful-glL': [(84.4, 64.5, '#1b1c28', 'playful gaze-left pupil')],
+    'playful-glR': [(91.6, 64.5, '#1b1c28', 'playful gaze-right pupil')],
 }
 
 
@@ -151,6 +188,37 @@ def main():
     for f in faces:
         if render(RIG / f'head-{f}.svg') is None:
             fails.append(f'rig/head-{f}: QtSvg could not render')
+    # Expression variants: every generated head layer must render, half-lid
+    # stages must cover the upper eye, and gaze copies must shift the pupils.
+    head_files = sorted(p.name[5:-4] for p in RIG.glob('head-*.svg'))
+    for name in head_files:
+        img = render(RIG / f'head-{name}.svg')
+        if img is None:
+            fails.append(f'rig/head-{name}: QtSvg could not render')
+            continue
+        if name.endswith('-half'):
+            if not close(pixel(img, *HALF_ANATOMY[:2]), HALF_ANATOMY[2]):
+                c = pixel(img, *HALF_ANATOMY[:2])
+                fails.append(f'rig/head-{name}: {HALF_ANATOMY[3]} failed at '
+                             f'({HALF_ANATOMY[0]},{HALF_ANATOMY[1]}) is #{c.red():02x}{c.green():02x}{c.blue():02x}')
+        for x, y, want, label in VARIANT_SAMPLES.get(name, []):
+            if not close(pixel(img, x, y), want):
+                c = pixel(img, x, y)
+                fails.append(f'rig/head-{name}: {label} at ({x},{y}) is '
+                             f'#{c.red():02x}{c.green():02x}{c.blue():02x}, want {want}')
+    # Variants must be visually distinct from their base face (a silent
+    # generator argument bug would otherwise pass every point sample).
+    for name in head_files:
+        if name.split('-')[0] in ('idle', 'curious', 'content', 'playful',
+                                  'sleepy', 'surprised', 'annoyed') and name != name.split('-')[0]:
+            base = render(RIG / ('head-' + name.split('-')[0] + '.svg'))
+            var = render(RIG / ('head-' + name + '.svg'))
+            if base is not None and var is not None:
+                same = all(base.pixelColor(px, py) == var.pixelColor(px, py)
+                           for py in range(0, base.height(), 7)
+                           for px in range(0, base.width(), 7))
+                if same:
+                    fails.append(f'rig/head-{name}: identical to its base face')
     if fails:
         print('ARTWORK CHECK FAILURES:')
         for m in fails:

@@ -10,6 +10,8 @@ import "Motion.js" as Motion
 Item {
     id: rig
     property string face: "idle"
+    // Clean expression name (no blink/gaze suffixes) driving ear posture.
+    property string expression: "idle"
     property string pose: "rest"
     property bool moving: false
     property bool animated: true
@@ -18,6 +20,10 @@ Item {
     property real phase: 0
     property real breath: 0
     property real wag: 0
+    // Restraint gaze: -1..1, smoothed, and only ever set briefly by the caller.
+    property real gaze: 0
+    // Transient head tilt for microbehaviors (a curious tilt, a nuzzle lean).
+    property real tiltExtra: 0
     // Sleep twitch envelope (-1..1) and which ear it lands on (0 = both).
     property real earTwitch: 0
     property int twitchSide: 1
@@ -27,6 +33,9 @@ Item {
     readonly property bool stretching: pose === "stretch"
     readonly property bool dancing: pose === "dance"
     readonly property bool hopping: pose === "hop"
+
+    Behavior on gaze { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
+    Behavior on tiltExtra { enabled: rig.animated; NumberAnimation { duration: 360; easing.type: Easing.InOutSine } }
 
     // One cycle clock for all rhythmic motion, tempo per movement kind.
     NumberAnimation on phase {
@@ -112,6 +121,15 @@ Item {
     }
     Timer { id: flickGap; interval: 240; onTriggered: { if (rig.animated && rig.sleeping && !flickSeq.running) flickSeq.restart() } }
 
+    // Awake ear flick for microbehaviors: the same organic flick envelope as
+    // the sleep twitches, landed on one ear (side ±1) or softly on both (0).
+    function flickEar(side) {
+        if (!rig.animated || flickSeq.running) return
+        rig.pendingFlicks = 1
+        rig.twitchSide = side
+        flickSeq.restart()
+    }
+
     Item {
         width: 160; height: 144; anchors.centerIn: parent
         scale: Math.min(rig.width / 160, rig.height / 144)
@@ -179,24 +197,33 @@ Item {
                 Translate { x: rig.gaitX * 0.4; y: headAssembly.drop + rig.headSteady + rig.airTime + Motion.breathHeadY(rig.breath) }
             ]
             property real drop: rig.headDrop + rig.hopC * 0.6
-            property real tilt: rig.lean
+            property real tilt: rig.lean + rig.tiltExtra + Motion.gazeTilt(rig.gaze)
             Behavior on drop { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
             Behavior on tilt { enabled: rig.animated; NumberAnimation { duration: 420; easing.type: Easing.InOutSine } }
-            // Ears ride with the head and carry their own small lag, breath
-            // and dream flicks. Drawn under the head like the master poses.
+            // Ears ride with the head and carry their own small lag, breath,
+            // expression posture and flicks (dream or microbehavior). Drawn
+            // under the head like the master poses.
             Image {
                 anchors.fill: parent; source: "../images/rig/ear-left.svg"
                 transform: Rotation { origin.x: 46; origin.y: 48
-                    angle: Motion.earAngle(rig.earGait, rig.earSway, Motion.breathEar(rig.breath), rig.earTwitch, rig.twitchSide, -1, rig.petting) }
+                    angle: Motion.earAngle(rig.earGait, rig.earSway, Motion.breathEar(rig.breath), rig.earTwitch, rig.twitchSide, -1, rig.petting)
+                        + Motion.expressionEar(rig.expression, -1) }
             }
             Image {
                 anchors.fill: parent; source: "../images/rig/ear-right.svg"
                 transform: Rotation { origin.x: 98; origin.y: 48
-                    angle: Motion.earAngle(rig.earGait, rig.earSway, Motion.breathEar(rig.breath), rig.earTwitch, rig.twitchSide, 1, rig.petting) }
+                    angle: Motion.earAngle(rig.earGait, rig.earSway, Motion.breathEar(rig.breath), rig.earTwitch, rig.twitchSide, 1, rig.petting)
+                        + Motion.expressionEar(rig.expression, 1) }
             }
             // Keep all expressions loaded so a blink never flashes a blank frame.
             Repeater {
-                model: ["idle", "blink", "curious", "happy", "sleep", "left", "right"]
+                model: ["idle", "blink", "curious", "happy", "sleep", "left", "right",
+                        "content", "playful", "sleepy", "affectionate", "surprised", "annoyed",
+                        "idle-half", "curious-half", "content-half", "playful-half",
+                        "sleepy-half", "surprised-half", "annoyed-half",
+                        "idle-glL", "idle-glR", "curious-glL", "curious-glR",
+                        "content-glL", "content-glR", "playful-glL", "playful-glR",
+                        "surprised-glL", "surprised-glR", "annoyed-glL", "annoyed-glR"]
                 Image { required property string modelData; anchors.fill: parent; source: "../images/rig/head-" + modelData + ".svg"; visible: rig.face === modelData }
             }
             Image {

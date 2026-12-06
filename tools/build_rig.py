@@ -1,23 +1,520 @@
 #!/usr/bin/env python3
-"""Split the original Miso artwork into transparent, independently moving layers."""
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Generate Miso's artwork: master pose SVGs, rig layers and the dev preview.
+
+Every part of Miso is defined once here as a small helper that returns SVG
+fragments. The same fragments compose both the whole-character pose files
+(contents/images/*.svg) and the independently animatable rig layers
+(contents/images/rig/*.svg), so the two can never drift apart. The dev-only
+side-by-side pose preview (previews/preview.html) is generated from the very
+same layer files, so what you compare in the browser is what ships.
+
+Art direction: original vector shapes in a Catppuccin-inspired palette,
+flat fills with restrained two-tone shading (no gradients, no filters —
+everything stays inside the Qt SVG subset and stays cheap to render).
+"""
 from pathlib import Path
-import copy
-import xml.etree.ElementTree as ET
+import math
 
-IMAGES = Path(__file__).resolve().parents[1] / 'contents/images'
-NS = 'http://www.w3.org/2000/svg'
-ET.register_namespace('', NS)
+ROOT = Path(__file__).resolve().parents[1]
+IMAGES = ROOT / 'contents' / 'images'
+RIG = IMAGES / 'rig'
+PREVIEWS = ROOT / 'previews'
 
-def write(name, nodes):
-    root = ET.Element(f'{{{NS}}}svg', {'width':'160','height':'144','viewBox':'0 0 160 144'})
-    root.extend(copy.deepcopy(list(nodes)))
-    ET.ElementTree(root).write(IMAGES / 'rig' / (name+'.svg'), encoding='unicode')
+W, H = 160, 144
+
+# --- palette (Catppuccin-inspired, Mocha-based) -----------------------------
+FUR = '#45475a'          # charcoal fur
+FUR_EDGE = '#313244'     # outline
+FUR_DARK = '#11111b'     # shading (used at low opacity)
+FUR_LIGHT = '#585b70'    # restrained fur highlight
+CREAM = '#f5e0dc'        # facial markings / paws / chest
+CREAM_EDGE = '#dcc3bc'   # paw toe separations (soft, not ink)
+INNEAR = '#eba0ac'       # inner ear
+INNEAR_DEEP = '#c97e8f'  # inner ear depth
+NOSE = '#b58391'
+NOSE_LIGHT = '#d3a2b0'
+BLUSH = '#eba0ac'
+IRIS = '#fab387'         # warm amber eyes, complement to the teal scarf
+IRIS_EDGE = '#2a2b3a'
+PUPIL = '#1b1c28'
+EYE_LIGHT = '#fff8ef'
+LID = '#2a2b3a'
+WHISKER = '#9399b2'
+MOUTH = '#4b4e63'
+SCARF = '#94e2d5'        # pastel scarf
+SCARF_EDGE = '#74bdb3'
+SCARF_LIGHT = '#c8f2e9'
+
+
+def _f(v):
+    s = ('%.2f' % v).rstrip('0').rstrip('.')
+    return s if s not in ('-0', '') else '0'
+
+
+def P(*pts):
+    return ' '.join(_f(x) + ',' + _f(y) for x, y in pts)
+
+
+# --- geometry helpers --------------------------------------------------------
+
+def _cubic(p0, c1, c2, p1, t):
+    u = 1 - t
+    x = u*u*u*p0[0] + 3*u*u*t*c1[0] + 3*u*t*t*c2[0] + t*t*t*p1[0]
+    y = u*u*u*p0[1] + 3*u*u*t*c1[1] + 3*u*t*t*c2[1] + t*t*t*p1[1]
+    return (x, y)
+
+
+def _cubic_d(p0, c1, c2, p1, t):
+    u = 1 - t
+    x = 3*u*u*(c1[0]-p0[0]) + 6*u*t*(c2[0]-c1[0]) + 3*t*t*(p1[0]-c2[0])
+    y = 3*u*u*(c1[1]-p0[1]) + 6*u*t*(c2[1]-c1[1]) + 3*t*t*(p1[1]-c2[1])
+    return (x, y)
+
+
+def _tail_segments():
+    a = ((103, 110), (133, 114), (147, 99), (144, 83))
+    b = ((144, 83), (141.5, 69), (131, 60.5), (122, 63.5))
+    return (a, b)
+
+
+def tail_outline(steps=26):
+    """Tapered filled tail from two cubic centerline segments."""
+    segs = _tail_segments()
+    left, right, mid = [], [], []
+    n = steps * 2
+    for i in range(n + 1):
+        u = i / n
+        seg = segs[0] if u <= 0.5 else segs[1]
+        t = u * 2 if u <= 0.5 else (u - 0.5) * 2
+        p = _cubic(*seg, t)
+        d = _cubic_d(*seg, t)
+        ln = math.hypot(d[0], d[1]) or 1.0
+        nx, ny = -d[1] / ln, d[0] / ln
+        hw = 6.4 - 4.0 * (u ** 1.35)
+        left.append((p[0] + nx * hw, p[1] + ny * hw))
+        right.append((p[0] - nx * hw, p[1] - ny * hw))
+        mid.append((p, hw, d))
+    tip_p, tip_hw, tip_d = mid[-1]
+    tl = math.hypot(tip_d[0], tip_d[1]) or 1.0
+    cap = (tip_p[0] + tip_d[0] / tl * tip_hw, tip_p[1] + tip_d[1] / tl * tip_hw)
+    d = 'M' + _f(left[0][0]) + ' ' + _f(left[0][1])
+    for x, y in left[1:]:
+        d += ' L' + _f(x) + ' ' + _f(y)
+    d += ' Q' + _f(cap[0]) + ' ' + _f(cap[1]) + ' ' + _f(right[-1][0]) + ' ' + _f(right[-1][1])
+    for x, y in reversed(right[:-1]):
+        d += ' L' + _f(x) + ' ' + _f(y)
+    return d + ' Z'
+
+
+def tail_shine():
+    """A restrained highlight line along the inner upper edge of the tail."""
+    segs = _tail_segments()
+    pts = []
+    n = 16
+    for i in range(n + 1):
+        u = 0.16 + 0.62 * i / n
+        seg = segs[0] if u <= 0.5 else segs[1]
+        t = u * 2 if u <= 0.5 else (u - 0.5) * 2
+        p = _cubic(*seg, t)
+        pts.append((p[0] - 2.4, p[1] - 2.2))
+    d = 'M' + ' L'.join(_f(x) + ' ' + _f(y) for x, y in pts)
+    return d
+
+
+def mirror_frag(frags, axis=72.0):
+    """Mirror fragments horizontally about x=axis (they must be mirror-safe)."""
+    out = []
+    for s in frags:
+        s = s.replace('$MX', '')
+        out.append(s)
+    return out
+
+
+def mx(x, axis=72.0):
+    return 2 * axis - x
+
+
+# --- layers ------------------------------------------------------------------
+
+def shadow():
+    return [
+        f'<ellipse cx="77" cy="128" rx="46" ry="7" fill="{FUR_DARK}" opacity=".16"/>',
+        f'<ellipse cx="76" cy="127" rx="34" ry="5" fill="{FUR_DARK}" opacity=".28"/>',
+    ]
+
+
+def tail():
+    return [
+        f'<path d="{tail_outline()}" fill="{FUR}" stroke="{FUR_EDGE}" stroke-width="2" stroke-linejoin="round"/>',
+        f'<path d="{tail_shine()}" fill="none" stroke="{FUR_LIGHT}" stroke-width="2.6" stroke-linecap="round" opacity=".45"/>',
+    ]
+
+
+def torso():
+    body = ('M40.5 97 C39.5 84 53 76.5 74 76.5 C96 76.5 112.5 84.5 112.5 100.5 '
+            'C112.5 113 103 121 90 123.2 C68 127 45 124 40.5 112 Z')
+    return [
+        f'<path d="{body}" fill="{FUR}" stroke="{FUR_EDGE}" stroke-width="2.2" stroke-linejoin="round"/>',
+        f'<path d="M48 92 C52 83 62 78 74 77.6" fill="none" stroke="{FUR_LIGHT}" stroke-width="2.8" stroke-linecap="round" opacity=".5"/>',
+        f'<ellipse cx="74" cy="119.5" rx="27" ry="4.6" fill="{FUR_DARK}" opacity=".10"/>',
+        f'<path d="M108 92 C110 99 109 108 102 116" fill="none" stroke="{FUR_DARK}" stroke-width="4" stroke-linecap="round" opacity=".10"/>',
+        f'<path d="M48 104 Q73 111 98 104" fill="none" stroke="{FUR_DARK}" stroke-width="5" stroke-linecap="round" opacity=".16"/>',
+        f'<path d="M60 103 Q74 99 88 103 Q89.5 113 74 116.8 Q58.5 113 60 103 Z" fill="{CREAM}"/>',
+    ]
+
+
+def paw(side):
+    cx = 56.5 if side == 'left' else 90.5
+    return [
+        f'<ellipse cx="{_f(cx)}" cy="118.5" rx="11.2" ry="5.8" fill="{CREAM}" stroke="{FUR_EDGE}" stroke-width="1.6"/>',
+        f'<path d="M{_f(cx-3.6)} 115.6 L{_f(cx-4)} 120.4 M{_f(cx+3.4)} 115.4 L{_f(cx+3.9)} 120.4" stroke="{CREAM_EDGE}" stroke-width="1.5" stroke-linecap="round" fill="none"/>',
+    ]
+
+
+def ears():
+    l_out = 'M33.5 52 Q29.5 30 37 16 Q40.5 11.5 45 17 L62.5 38 Q46 36 33.5 52 Z'
+    r_out = f'M{_f(mx(33.5))} 52 Q{_f(mx(29.5))} 30 {_f(mx(37))} 16 Q{_f(mx(40.5))} 11.5 {_f(mx(45))} 17 L{_f(mx(62.5))} 38 Q{_f(mx(46))} 36 {_f(mx(33.5))} 52 Z'
+    l_in = 'M38.8 47.5 Q35.2 33 39.8 21.5 Q41.8 17.8 45 21.8 L56.5 36.8 Q46 36 38.8 47.5 Z'
+    r_in = f'M{_f(mx(38.8))} 47.5 Q{_f(mx(35.2))} 33 {_f(mx(39.8))} 21.5 Q{_f(mx(41.8))} 17.8 {_f(mx(45))} 21.8 L{_f(mx(56.5))} 36.8 Q{_f(mx(46))} 36 {_f(mx(38.8))} 47.5 Z'
+    l_deep = 'M39.8 45 Q37.8 37.5 39.6 30.5 L49.5 37.6 Q44 37 39.8 45 Z'
+    r_deep = f'M{_f(mx(39.8))} 45 Q{_f(mx(37.8))} 37.5 {_f(mx(39.6))} 30.5 L{_f(mx(49.5))} 37.6 Q{_f(mx(44))} 37 {_f(mx(39.8))} 45 Z'
+    l_fluff = 'M41.5 40.5 Q43.5 33.5 46.5 28.5'
+    r_fluff = f'M{_f(mx(41.5))} 40.5 Q{_f(mx(43.5))} 33.5 {_f(mx(46.5))} 28.5'
+    return [
+        f'<path d="{l_out}" fill="{FUR}" stroke="{FUR_EDGE}" stroke-width="2.2" stroke-linejoin="round"/>',
+        f'<path d="{r_out}" fill="{FUR}" stroke="{FUR_EDGE}" stroke-width="2.2" stroke-linejoin="round"/>',
+        f'<path d="{l_in}" fill="{INNEAR}" opacity=".88"/>',
+        f'<path d="{r_in}" fill="{INNEAR}" opacity=".88"/>',
+        f'<path d="{l_deep}" fill="{INNEAR_DEEP}" opacity=".5"/>',
+        f'<path d="{r_deep}" fill="{INNEAR_DEEP}" opacity=".5"/>',
+        f'<path d="{l_fluff}" fill="none" stroke="{CREAM}" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>',
+        f'<path d="{r_fluff}" fill="none" stroke="{CREAM}" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>',
+    ]
+
+
+def head_shape():
+    outline = ('M72 31.5 C52 31.5 38.5 40 33.5 53 C31.5 58.5 30 64.5 29 70 '
+               'L26.6 74.6 L30.6 76.2 C31.6 82.6 35 88.6 43 92.6 C51 96.4 62 97 72 97 '
+               'C82 97 93 96.4 101 92.6 C109 88.6 112.4 82.6 113.4 76.2 L117.4 74.6 '
+               'L115 70 C114 64.5 112.5 58.5 110.5 53 C105.5 40 92 31.5 72 31.5 Z')
+    return [
+        f'<path d="{outline}" fill="{FUR}" stroke="{FUR_EDGE}" stroke-width="2.2" stroke-linejoin="round"/>',
+        f'<path d="M48 45 C55 37 63 33.8 71 33.4" fill="none" stroke="{FUR_LIGHT}" stroke-width="2.6" stroke-linecap="round" opacity=".45"/>',
+        f'<path d="M67 40 Q69 32.5 72.5 30.5 M74.5 40 Q77 33 80 31" fill="none" stroke="{FUR_LIGHT}" stroke-width="1.8" stroke-linecap="round" opacity=".6"/>',
+        f'<path d="M33.5 80 C42 89.5 55 94.6 72 94.6 C89 94.6 102 89.5 110.5 80" fill="none" stroke="{FUR_DARK}" stroke-width="4.5" stroke-linecap="round" opacity=".10"/>',
+    ]
+
+
+def markings():
+    mask = ('M40 66 C40 52 49 45.5 57.5 46.5 C64 47 68.8 50.5 72 54.5 '
+            'C75.2 50.5 80 47 86.5 46.5 C95 45.5 104 52 104 66 '
+            'C104 82 90.5 90 72 90 C53.5 90 40 82 40 66 Z')
+    return [
+        f'<path d="{mask}" fill="{CREAM}"/>',
+    ]
+
+
+def blush():
+    return [
+        f'<ellipse cx="44" cy="77" rx="6.8" ry="3.4" fill="{BLUSH}" opacity=".5"/>',
+        f'<ellipse cx="100" cy="77" rx="6.8" ry="3.4" fill="{BLUSH}" opacity=".5"/>',
+    ]
+
+
+def whiskers():
+    return [
+        f'<path d="M40.5 70.5 L28 68.5 M40.5 75.5 L28.5 77.5 M103.5 70.5 L116 68.5 M103.5 75.5 L115.5 77.5" '
+        f'stroke="{WHISKER}" stroke-width="1.6" stroke-linecap="round" fill="none" opacity=".55"/>',
+    ]
+
+
+def nose():
+    return [
+        f'<path d="M69 72.5 Q72 71.4 75 72.5 Q75.7 74.9 72 77.2 Q68.3 74.9 69 72.5 Z" fill="{NOSE}"/>',
+        f'<path d="M70.3 72.7 Q72 72 73.7 72.7" fill="none" stroke="{NOSE_LIGHT}" stroke-width="1" stroke-linecap="round" opacity=".8"/>',
+    ]
+
+
+def eye(cx, cy, kind, gaze=0):
+    """One eye. kind: open | wide | closed-down | closed-up | line."""
+    out = []
+    g = gaze
+    if kind in ('open', 'wide'):
+        rx, ry = (5, 6.3) if kind == 'open' else (5.3, 6.7)
+        prx, pry = (2.2, 3.6) if kind == 'open' else (2.45, 4.05)
+        hr = 1.6 if kind == 'open' else 1.75
+        er = 0.75 if kind == 'open' else 0.9
+        out.append(f'<ellipse cx="{_f(cx+g)}" cy="{_f(cy+0.2)}" rx="{rx}" ry="{ry}" fill="{IRIS}" stroke="{IRIS_EDGE}" stroke-width="1.5"/>')
+        out.append(f'<ellipse cx="{_f(cx+g*1.4)}" cy="{_f(cy+0.5)}" rx="{_f(prx)}" ry="{_f(pry)}" fill="{PUPIL}"/>')
+        out.append(f'<circle cx="{_f(cx+g-1.6)}" cy="{_f(cy-2.5)}" r="{hr}" fill="{EYE_LIGHT}"/>')
+        out.append(f'<circle cx="{_f(cx+g+1.8)}" cy="{_f(cy+2.4)}" r="{_f(er)}" fill="{EYE_LIGHT}" opacity=".85"/>')
+        lid_y = -3.0 if kind == 'open' else -2.2
+        lid_c = cy - (8.6 if kind == 'open' else 9.6)
+        out.append(f'<path d="M{_f(cx-5.4)} {_f(cy+lid_y)} Q{_f(cx)} {_f(lid_c)} {_f(cx+5.4)} {_f(cy+lid_y)}" '
+                   f'fill="none" stroke="{LID}" stroke-width="1.9" stroke-linecap="round"/>')
+    elif kind == 'closed-down':
+        out.append(f'<path d="M{_f(cx-5.6)} {_f(cy-0.4)} Q{_f(cx)} {_f(cy+3.6)} {_f(cx+5.6)} {_f(cy-0.4)}" '
+                   f'fill="none" stroke="{LID}" stroke-width="2.5" stroke-linecap="round"/>')
+        out.append(f'<path d="M{_f(cx-5.6)} {_f(cy-0.4)} L{_f(cx-7.2)} {_f(cy+0.9)}" '
+                   f'fill="none" stroke="{LID}" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>')
+    elif kind == 'closed-up':
+        out.append(f'<path d="M{_f(cx-6)} {_f(cy+1.6)} Q{_f(cx)} {_f(cy-4.4)} {_f(cx+6)} {_f(cy+1.6)}" '
+                   f'fill="none" stroke="{LID}" stroke-width="2.7" stroke-linecap="round"/>')
+        out.append(f'<path d="M{_f(cx-6)} {_f(cy+1.6)} L{_f(cx-8)} {_f(cy-0.2)} M{_f(cx+6)} {_f(cy+1.6)} L{_f(cx+8)} {_f(cy-0.2)}" '
+                   f'fill="none" stroke="{LID}" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>')
+    return out
+
+
+def face(kind):
+    """Face-specific elements: eyes + mouth. Shared parts live elsewhere."""
+    EY = 64
+    L, R = 56, 88
+    gaze = {'left': -2.6, 'right': 2.6}.get(kind, 0)
+    kind_ = {'idle': 'open', 'left': 'open', 'right': 'open', 'blink': 'closed-down',
+             'curious': 'wide', 'happy': 'closed-up', 'sleep': 'closed-down'}.get(kind, 'open')
+    out = []
+    out += eye(L, EY, kind_, gaze)
+    out += eye(R, EY, kind_, gaze)
+    if kind == 'curious':
+        out.append(f'<ellipse cx="72" cy="80.6" rx="4.3" ry="3.4" fill="{MOUTH}"/>')
+        out.append(f'<ellipse cx="72" cy="81.9" rx="2.6" ry="1.7" fill="{INNEAR}"/>')
+        out.append(f'<path d="M72 77.2 L72 78.4" stroke="{MOUTH}" stroke-width="1.8" stroke-linecap="round" fill="none"/>')
+    elif kind == 'sleep':
+        out.append(f'<path d="M67.5 79 Q72 81.8 76.5 79" fill="none" stroke="{MOUTH}" stroke-width="2.2" stroke-linecap="round"/>')
+    elif kind == 'happy':
+        out.append(f'<path d="M66 78.6 Q69 82.4 72 79.4 Q75 82.4 78 78.6" fill="none" stroke="{MOUTH}" stroke-width="2.3" stroke-linecap="round"/>')
+    else:
+        out.append(f'<path d="M66 78.6 Q69 82.2 72 79.3 Q75 82.2 78 78.6" fill="none" stroke="{MOUTH}" stroke-width="2.2" stroke-linecap="round"/>')
+    return out
+
+
+def scarf_band():
+    band = 'M45.5 90.5 Q73 99.5 100.5 90.5 L99 103.5 Q73 110.5 47 103.5 Z'
+    return [
+        f'<path d="{band}" fill="{SCARF}" stroke="{SCARF_EDGE}" stroke-width="1.4" stroke-linejoin="round"/>',
+        f'<path d="M57 94.6 Q56 99.2 56.5 105.6 M72 96.8 Q71.4 102 72 108.4 M87 95.2 Q88 100 87.5 106.6" '
+        f'fill="none" stroke="{SCARF_EDGE}" stroke-width="1.5" stroke-linecap="round" opacity=".75"/>',
+        f'<path d="M49 92.9 Q73 100.9 97 92.9" fill="none" stroke="{SCARF_LIGHT}" stroke-width="1.8" stroke-linecap="round" opacity=".8"/>',
+        f'<ellipse cx="95.5" cy="101.5" rx="5.6" ry="4.6" fill="{SCARF}" stroke="{SCARF_EDGE}" stroke-width="1.4"/>',
+        f'<path d="M92.5 99.6 Q94.5 98.4 97 98.6" fill="none" stroke="{SCARF_LIGHT}" stroke-width="1.3" stroke-linecap="round" opacity=".8"/>',
+    ]
+
+
+def scarf_tip():
+    tip = ('M91 102 C94.5 106 97.5 110.5 99 115.5 L100.8 112.6 L102.6 116.8 '
+           'L104.6 113.4 L106 117.2 L107.5 116 C106 111 103.5 106 100 101 Z')
+    return [
+        f'<path d="{tip}" fill="{SCARF}" stroke="{SCARF_EDGE}" stroke-width="1.3" stroke-linejoin="round"/>',
+        f'<path d="M94.5 103.6 Q98 108.5 100.2 113.4" fill="none" stroke="{SCARF_EDGE}" stroke-width="1.4" stroke-linecap="round" opacity=".75"/>',
+        f'<path d="M92.3 104 Q95.6 108.8 97.8 113.6" fill="none" stroke="{SCARF_LIGHT}" stroke-width="1.2" stroke-linecap="round" opacity=".7"/>',
+    ]
+
+
+# --- assembly -----------------------------------------------------------------
+
+def head_layer(face_name):
+    return ears() + head_shape() + markings() + blush() + face(face_name) + nose() + whiskers()
+
+
+def svg_doc(frags):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">\n'
+            + '\n'.join('    ' + f for f in frags) + '\n</svg>\n')
+
+
+def write(path, frags):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(svg_doc(frags), encoding='utf-8')
+
+
+def paw_shift(frags, dy):
+    return [f.replace('cy="118.5"', f'cy="{_f(118.5+dy)}"')
+            .replace('115.6', _f(115.6+dy)).replace('120.4', _f(120.4+dy))
+            .replace('115.4', _f(115.4+dy)).replace('120.4', _f(120.4+dy))
+            .replace('118.5"', f'{_f(118.5+dy)}"') for f in frags]
+
+
+def master(face_name, paw_dy=(0, 0), face_for_eyes=None):
+    eyes = face_for_eyes or face_name
+    frags = shadow() + tail() + torso()
+    frags += paw_shift(paw('left'), paw_dy[0])
+    frags += paw_shift(paw('right'), paw_dy[1])
+    frags += ears() + head_shape() + markings() + blush() + face(eyes) + nose() + whiskers()
+    frags += scarf_tip() + scarf_band()
+    return frags
+
+
+FACES = ('idle', 'blink', 'curious', 'happy', 'sleep', 'left', 'right')
+
+
+def generate():
+    for name, frags in (('shadow', shadow()), ('tail', tail()), ('torso', torso()),
+                        ('paw-left', paw('left')), ('paw-right', paw('right')),
+                        ('scarf', scarf_band()), ('scarf-tip', scarf_tip())):
+        write(RIG / (name + '.svg'), frags)
+    for f in FACES:
+        write(RIG / ('head-' + f + '.svg'), head_layer(f))
+    for f in FACES:
+        write(IMAGES / (f + '.svg'), master(f))
+    for d in ('left', 'right'):
+        write(IMAGES / (d + '-step1.svg'), master(d, (-3, 2.5), d))
+        write(IMAGES / (d + '-step2.svg'), master(d, (2.5, -3), d))
+
+
+# --- dev-only side-by-side preview --------------------------------------------
+# Uses the shared pose-frame table (tools/pose_frames.py) so the browser
+# preview applies exactly the transforms MisoRig.qml applies at a static
+# phase. Nested groups reproduce QML transform-list composition.
+
+def _frag(svg_text):
+    body = svg_text.split('>', 1)[1]
+    return body.rsplit('</svg>', 1)[0].strip()
+
+
+def _read(layer):
+    return (RIG / (layer + '.svg')).read_text(encoding='utf-8')
+
+
+def _g(inner, tr):
+    """Wrap inner SVG in a <g> applying one transform (inner-to-outer order)."""
+    if not tr:
+        return inner
+    kind = tr[0][0]
+    parts = []
+    origins = []
+    for spec in tr:
+        if spec[0] == 'translate':
+            parts.append(f'translate({spec[1]}px,{spec[2]}px)')
+        elif spec[0] == 'rotate':
+            parts.append(f'rotate({spec[1]}deg)')
+            origins.append((spec[2], spec[3]))
+        elif spec[0] == 'scale':
+            parts.append(f'scale({spec[1]},{spec[2]})')
+            origins.append((spec[3], spec[4]))
+    style = 'transform:' + ' '.join(parts)
+    if origins:
+        ox, oy = origins[-1]
+        style += f';transform-origin:{_f(ox)}px {_f(oy)}px;transform-box:view-box'
+    return f'<g style="{style}">{inner}</g>'
+
+
+def _chain(inner, groups):
+    """Apply transforms innermost first, one nested <g> per op, exactly like
+    a QML transform list (first item innermost)."""
+    g = inner
+    for grp in groups:
+        if not grp:
+            continue
+        ops = list(grp) if isinstance(grp[0], tuple) else [grp]
+        for op in ops:
+            g = _g(g, [op])
+    return g
+
+
+def pose_svg(frame, scale_w=160, scale_h=144):
+    import pose_frames as pf
+    head_specs = frame['head']
+    layers = []
+    for layer in pf.LAYER_ORDER:
+        if layer == 'head':
+            inner = _frag(_read('head-' + frame['face']))
+            layers.append(_chain(inner, head_specs))
+        elif layer == 'scarf-tip':
+            inner = _frag(_read('scarf-tip'))
+            layers.append(_chain(inner, [frame['tip_extra']] + head_specs))
+        elif layer == 'scarf':
+            inner = _frag(_read('scarf'))
+            layers.append(_chain(inner, head_specs))
+        elif layer == 'paw-left':
+            layers.append(_chain(_frag(_read('paw-left')), [frame['pawL']]))
+        elif layer == 'paw-right':
+            layers.append(_chain(_frag(_read('paw-right')), [frame['pawR']]))
+        elif layer == 'tail':
+            layers.append(_chain(_frag(_read('tail')), [frame['tail']]))
+        elif layer == 'torso':
+            layers.append(_chain(_frag(_read('torso')), [frame['torso']]))
+        else:
+            layers.append(_frag(_read(layer)))
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{scale_w}" height="{scale_h}" '
+            f'viewBox="0 0 {W} {H}">' + ''.join(layers) + '</svg>')
+
+
+def align_svg(frame, prop):
+    """One pose with a prop placed exactly where Pet.qml places it:
+    x = body.x + body.width*0.72, bottom-aligned, 57% of body width."""
+    import pose_frames as pf
+    box_w, box_h = W * 0.57, W * 0.57 * 0.9
+    px, py = W * 0.72, H - box_h + 2
+    prop_svg = _frag(_read_prop(prop))
+    prop_scale = min(box_w / 80.0, box_h / 72.0)
+    prop_g = (f'<g transform="translate({_f(px)},{_f(py)}) scale({_f(prop_scale)})">'
+              + prop_svg + '</g>')
+    body = pose_svg(frame)
+    inner = body.split('>', 1)[1].rsplit('</svg>', 1)[0]
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="232" height="148" '
+            f'viewBox="-2 -2 232 148">' + inner + prop_g + '</svg>')
+
+
+def _read_prop(name):
+    return (IMAGES / ('prop-' + name + '.svg')).read_text(encoding='utf-8')
+
+
+def preview():
+    import sys
+    sys.path.insert(0, str(ROOT / 'tools'))
+    import pose_frames as pf
+    cells = []
+    for f in pf.FRAMES:
+        cells.append(f'<figure><div class="checker">{pose_svg(f)}</div>'
+                     f'<figcaption>{f["name"]} · face “{f["face"]}”</figcaption></figure>')
+    small = []
+    for f in pf.FRAMES:
+        small.append(f'<figure><div class="checker tiny">{pose_svg(f)}</div>'
+                     f'<figcaption>{f["name"]} · 96px</figcaption></figure>')
+    enlarge = []
+    for f in (pf.FRAMES[0], pf.FRAMES[2]):
+        enlarge.append(f'<figure><div class="checker big">{pose_svg(f, 320, 288)}</div>'
+                       f'<figcaption>{f["name"]} · enlarged</figcaption></figure>')
+    sits = next(f for f in pf.FRAMES if f['name'] == 'Sitting')
+    aligns = []
+    for prop in ('fish', 'tea', 'headphones'):
+        aligns.append(f'<figure><div class="checker wide">{align_svg(sits, prop)}</div>'
+                      f'<figcaption>Sitting + {prop} prop (Pet.qml placement)</figcaption></figure>')
+    html = f"""<!doctype html>
+<!-- Miso development preview (not shipped with the app). Generated by tools/build_rig.py -->
+<html lang="en"><head><meta charset="utf-8"><title>Miso — pose preview (dev only)</title>
+<style>
+ body {{ background:#1e1e2e; color:#cdd6f4; font:14px/1.5 system-ui; margin:24px; }}
+ h1 {{ font-size:20px; }} h2 {{ font-size:15px; margin-top:28px; }}
+ .row {{ display:flex; flex-wrap:wrap; gap:16px; }}
+ figure {{ margin:0; }}
+ .checker {{ width:160px; height:144px; background:
+   repeating-conic-gradient(#313244 0 25%, #11111b 0 50%) 0 0 / 16px 16px;
+   border:1px solid #45475a; border-radius:8px; overflow:hidden; }}
+ .checker svg {{ display:block; }}
+ .tiny {{ width:96px; height:86px; }} .tiny svg {{ width:96px; height:86px; }}
+ .big {{ width:320px; height:288px; }}
+ .wide {{ width:232px; height:148px; }}
+ figcaption {{ color:#a6adc8; font-size:12px; margin-top:6px; }}
+</style></head><body>
+<h1>Miso pose preview — dev only, not part of the app</h1>
+<p>Static frames using the exact transforms from <code>MisoRig.qml</code> via
+<code>tools/pose_frames.py</code> (walking at phase .25, dancing at phase .375).
+Regenerate with <code>python3 tools/build_rig.py</code>.</p>
+<div class="row">{''.join(cells)}</div>
+<h2>Small-scale readability check (as Miso looks at “Small” size)</h2>
+<div class="row">{''.join(small)}</div>
+<h2>Enlarged check</h2>
+<div class="row">{''.join(enlarge)}</div>
+<h2>Prop alignment with the upgraded rig</h2>
+<div class="row">{''.join(aligns)}</div>
+</body></html>
+"""
+    PREVIEWS.mkdir(exist_ok=True)
+    (PREVIEWS / 'preview.html').write_text(html, encoding='utf-8')
+
 
 if __name__ == '__main__':
-    (IMAGES/'rig').mkdir(exist_ok=True)
-    original = list(ET.parse(IMAGES/'idle.svg').getroot())
-    for name, indices in {'shadow':[0], 'tail':[1], 'torso':[2,3], 'paw-left':[4], 'paw-right':[5], 'scarf':[19,21], 'scarf-tip':[20]}.items():
-        write(name, [original[i] for i in indices])
-    for face in ('idle','blink','curious','happy','sleep','left','right'):
-        nodes = list(ET.parse(IMAGES/(face+'.svg')).getroot())
-        write('head-'+face, nodes[6:-3])
+    generate()
+    preview()
+    print('rig layers, pose masters and dev preview regenerated')

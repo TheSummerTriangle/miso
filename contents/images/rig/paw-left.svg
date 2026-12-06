@@ -1,1 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="160" height="144" viewBox="0 0 160 144"><rect x="46" y="114" width="22" height="10" rx="5" fill="#f5e0dc" /></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="144" viewBox="0 0 160 144">
+    <ellipse cx="56.5" cy="118.5" rx="11.2" ry="5.8" fill="#f5e0dc" stroke="#313244" stroke-width="1.6"/>
+    <path d="M52.9 115.6 L52.5 120.4 M59.9 115.4 L60.4 120.4" stroke="#dcc3bc" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+</svg>

@@ -44,19 +44,19 @@ Item {
         Image { anchors.fill:parent; source:"../images/rig/shadow.svg"; opacity:(rig.jump+rig.bob) < -2 ? 0.65 : 1 }
         Image {
             anchors.fill:parent; source:"../images/rig/tail.svg"
-            transform: [Translate { y:rig.torsoDrop*0.5+rig.lift+rig.jump+rig.bob }, Rotation { origin.x:112; origin.y:105; angle:rig.sleeping ? 19 : rig.wag; Behavior on angle { enabled:rig.animated; NumberAnimation { duration:180 } } }]
+            transform: [Translate { y:rig.torsoDrop*0.5+rig.lift+rig.jump+rig.bob }, Rotation { origin.x:105; origin.y:109; angle:rig.sleeping ? 19 : rig.wag; Behavior on angle { enabled:rig.animated; NumberAnimation { duration:180 } } }]
         }
         Image {
             anchors.fill:parent; source:"../images/rig/torso.svg"
-            transform: [Scale { origin.x:76; origin.y:124; xScale:rig.sleeping ? 1.15 : rig.stretching ? 1.12 : 1; yScale:rig.sleeping ? 0.72 : rig.stretching ? 0.82 : 1; Behavior on xScale {enabled:rig.animated; NumberAnimation {duration:350}} Behavior on yScale {enabled:rig.animated; NumberAnimation {duration:350}} }, Translate { y:rig.lift+rig.jump+rig.bob-rig.breath*0.7 }]
+            transform: [Scale { origin.x:75; origin.y:123.5; xScale:rig.sleeping ? 1.15 : rig.stretching ? 1.12 : 1; yScale:rig.sleeping ? 0.72 : rig.stretching ? 0.82 : 1; Behavior on xScale {enabled:rig.animated; NumberAnimation {duration:350}} Behavior on yScale {enabled:rig.animated; NumberAnimation {duration:350}} }, Translate { y:rig.lift+rig.jump+rig.bob-rig.breath*0.7 }]
         }
         Image {
             anchors.fill:parent; source:"../images/rig/paw-left.svg"
-            transform:Translate { x:rig.stride*6*rig.direction-(rig.stretching ? 10 : 0)+rig.danceStep*5; y:-Math.max(0,rig.stride)*7-Math.max(0,rig.danceStep)*4+rig.jump+rig.bob }
+            transform:Translate { x:rig.stride*6*rig.direction-(rig.stretching ? 10 : 0)+rig.danceStep*5+(rig.sleeping ? 6 : 0); y:-Math.max(0,rig.stride)*7-Math.max(0,rig.danceStep)*4+rig.jump+rig.bob+(rig.sleeping ? 2 : 0) }
         }
         Image {
             anchors.fill:parent; source:"../images/rig/paw-right.svg"
-            transform:Translate { x:-rig.stride*6*rig.direction+(rig.stretching ? 5 : 0)-rig.danceStep*5; y:-Math.max(0,-rig.stride)*7-Math.max(0,-rig.danceStep)*4+rig.jump+rig.bob }
+            transform:Translate { x:-rig.stride*6*rig.direction+(rig.stretching ? 5 : 0)-rig.danceStep*5-(rig.sleeping ? 6 : 0); y:-Math.max(0,-rig.stride)*7-Math.max(0,-rig.danceStep)*4+rig.jump+rig.bob+(rig.sleeping ? 2 : 0) }
         }
         Item {
             id: headAssembly
@@ -65,13 +65,13 @@ Item {
             property real tilt:rig.lean
             Behavior on drop {enabled:rig.animated; NumberAnimation {duration:420; easing.type:Easing.InOutSine}}
             Behavior on tilt {enabled:rig.animated; NumberAnimation {duration:420; easing.type:Easing.InOutSine}}
-            transform:[Rotation {origin.x:73; origin.y:91; angle:headAssembly.tilt}, Rotation {origin.x:73; origin.y:91; angle:rig.danceStep*6}, Translate {y:headAssembly.drop+rig.lift+rig.jump+rig.bob-rig.breath*1.4}]
+            transform:[Rotation {origin.x:72; origin.y:92; angle:headAssembly.tilt}, Rotation {origin.x:72; origin.y:92; angle:rig.danceStep*6}, Translate {y:headAssembly.drop+rig.lift+rig.jump+rig.bob-rig.breath*1.4}]
             // Keep all expressions loaded so a blink never flashes a blank frame.
             Repeater {
                 model:["idle","blink","curious","happy","sleep","left","right"]
                 Image { required property string modelData; anchors.fill:parent; source:"../images/rig/head-"+modelData+".svg"; visible:rig.face===modelData }
             }
-            Image { anchors.fill:parent; source:"../images/rig/scarf-tip.svg"; transform:Rotation {origin.x:94; origin.y:101; angle:rig.sleeping ? 15 : rig.moving ? rig.direction*(9+rig.stride*6) : rig.wag*0.4} }
+            Image { anchors.fill:parent; source:"../images/rig/scarf-tip.svg"; transform:Rotation {origin.x:95; origin.y:101.5; angle:rig.sleeping ? 15 : rig.moving ? rig.direction*(9+rig.stride*6) : rig.wag*0.4} }
             Image { anchors.fill:parent; source:"../images/rig/scarf.svg" }
         }
     }

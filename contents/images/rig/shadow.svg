@@ -1,1 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="160" height="144" viewBox="0 0 160 144"><ellipse cx="78" cy="127" rx="43" ry="6" fill="#11111b" opacity=".34" /></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="144" viewBox="0 0 160 144">
+    <ellipse cx="77" cy="128" rx="46" ry="7" fill="#11111b" opacity=".16"/>
+    <ellipse cx="76" cy="127" rx="34" ry="5" fill="#11111b" opacity=".28"/>
+</svg>

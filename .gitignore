@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .venv/
+
+# dev-only generated pose renders (regenerate with tools/render_preview.py)
+previews/*.png
